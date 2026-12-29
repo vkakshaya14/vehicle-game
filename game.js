@@ -8,6 +8,7 @@
   const scoreLabel = document.getElementById("score");
   const fuelLabel = document.getElementById("fuel");
   const fuelStat = document.getElementById("fuel-stat");
+  const fuelHeading = fuelStat.querySelector("span");
   const speedLabel = document.getElementById("speed");
   const studyLabel = document.getElementById("study-status");
   const levelLabel = document.getElementById("level-label");
@@ -29,10 +30,16 @@
   const completeHeading = document.getElementById("complete-heading");
   const completeWord = document.getElementById("complete-word");
   const resultCopy = document.getElementById("result-copy");
+  const operatorNameInput = document.getElementById("operator-name");
+  const victorySummary = document.getElementById("victory-summary");
+  const victoryOperator = document.getElementById("victory-operator");
+  const victoryScore = document.getElementById("victory-score");
+  const victoryLevels = document.getElementById("victory-levels");
   const progressionNote = document.getElementById("progression-note");
   const endButtonLabel = document.getElementById("end-button-label");
   const routeChoice = document.getElementById("route-choice");
   const routeChoiceTitle = document.getElementById("route-choice-title");
+  const routeChoiceHint = routeChoice.querySelector(".card-hint");
   const routeButtons = Array.from(document.querySelectorAll("[data-route]"));
   const upperStationName = document.getElementById("upper-station-name");
   const upperStationSpec = document.getElementById("upper-station-spec");
@@ -49,31 +56,50 @@
   const levelThemes = [
     { name: "NORTHWOOD", sky: ["#101e27", "#1d3938", "#45634b"], far: "#29483f", near: "#315345" },
     { name: "SPORE CATHEDRAL", sky: ["#20192c", "#40314b", "#725b70"], far: "#40334e", near: "#514365" },
-    { name: "ROOTFALL HOLLOW", sky: ["#241d16", "#493b2b", "#806844"], far: "#493b2a", near: "#5e4b31" }
+    { name: "ROOTFALL HOLLOW", sky: ["#241d16", "#493b2b", "#806844"], far: "#493b2a", near: "#5e4b31" },
+    { name: "LUMENWOOD", sky: ["#101d24", "#24484a", "#57866c"], far: "#31564e", near: "#3c6657" },
+    { name: "VERNIER SANCTUM", sky: ["#1b1725", "#352b49", "#725f78"], far: "#403550", near: "#514263" }
   ];
-  const fuelBudgetByLevel = [700, 800, 900];
+  const fuelBudgetByLevel = [700, 800, 900, 1000, 600];
+  const junctionCountByLevel = [3, 3, 3, 3, 5];
+  const precisionLevel = levelThemes.length;
   if (fuelBudgetByLevel.length !== levelThemes.length ||
       fuelBudgetByLevel.some((budget, index) => !Number.isSafeInteger(budget) || budget <= 0 ||
-        (index > 0 && budget <= fuelBudgetByLevel[index - 1]))) {
-    throw new Error("Each level must have a positive, increasing fuel budget.");
+        (index > 0 && index < fuelBudgetByLevel.length - 1 && budget <= fuelBudgetByLevel[index - 1])) ||
+      fuelBudgetByLevel[precisionLevel - 1] >= fuelBudgetByLevel[precisionLevel - 2]) {
+    throw new Error("Levels 1–4 need increasing fuel budgets and the final precision budget must be lower.");
   }
   const routeJunctions = [
     {
       x: 850, stationX: 990, deadEndX: 1110, mergeX: 1190,
-      upper: { name: "GILL MEASUREMENT", width: 32.4, tolerance: 0.3 },
-      lower: { name: "ROOT GAUGE", width: 47.6, tolerance: 0.4 }
+      upper: { name: "GILL MEASUREMENT", width: 32.4, tolerance: 0.3, precisionWidth: 34.9 },
+      lower: { name: "ROOT GAUGE", width: 47.6, tolerance: 0.4, precisionWidth: 34.8 }
     },
     {
       x: 2200, stationX: 2340, deadEndX: 2460, mergeX: 2540,
-      upper: { name: "SPORE CALIPER", width: 41.2, tolerance: 0.3 },
-      lower: { name: "CAP BEARING", width: 28.4, tolerance: 0.2 }
+      upper: { name: "SPORE CALIPER", width: 41.2, tolerance: 0.3, precisionWidth: 35.1 },
+      lower: { name: "CAP BEARING", width: 28.4, tolerance: 0.2, precisionWidth: 35.2 }
     },
     {
       x: 3550, stationX: 3690, deadEndX: 3810, mergeX: 3890,
-      upper: { name: "GLOW CORE", width: 55.1, tolerance: 0.4 },
-      lower: { name: "MYCELIUM HUB", width: 36.7, tolerance: 0.2 }
+      upper: { name: "GLOW CORE", width: 55.1, tolerance: 0.4, precisionWidth: 44.9 },
+      lower: { name: "MYCELIUM HUB", width: 36.7, tolerance: 0.2, precisionWidth: 45.0 }
+    },
+    {
+      x: 4050, stationX: 4190, deadEndX: 4310, mergeX: 4390,
+      upper: { name: "LUMEN RING", width: 39.5, tolerance: 0.3, precisionWidth: 45.1 },
+      lower: { name: "GLOW BEARING", width: 31.8, tolerance: 0.3, precisionWidth: 45.2 }
+    },
+    {
+      x: 4550, stationX: 4690, deadEndX: 4810, mergeX: 4890,
+      upper: { name: "VERNIER HUB", width: 43.6, tolerance: 0.3, precisionWidth: 44.9 },
+      lower: { name: "SPORE RACE", width: 27.5, tolerance: 0.3, precisionWidth: 44.8 }
     }
   ];
+  if (junctionCountByLevel.length !== levelThemes.length ||
+      junctionCountByLevel.some((count) => !Number.isSafeInteger(count) || count <= 0 || count > routeJunctions.length)) {
+    throw new Error("Each level must reference a valid number of route junctions.");
+  }
   let parts = [];
   const caliper = { opening: 24, dragging: false, measured: false };
   let width = 0;
@@ -99,7 +125,7 @@
   let fuelRemaining = fuelCapacity;
   let levelStartScore = 0;
   let levelStartSpores = 0;
-  const rootHazards = [{ x: 1570, hit: false }, { x: 2930, hit: false }, { x: 4300, hit: false }];
+  const rootHazards = [{ x: 1570, hit: false }, { x: 2930, hit: false }, { x: 5000, hit: false }];
   const awakenedDeadEnds = new Set();
   const collected = new Set();
   const decor = [];
@@ -117,9 +143,14 @@
 
   function createStationPart(part, level) {
     return {
-      ...part,
+      name: part.name,
+      width: level === precisionLevel ? part.precisionWidth : part.width,
       tolerance: Math.max(0.1, Math.round((part.tolerance - (level - 1) * 0.1) * 10) / 10)
     };
+  }
+
+  function currentJunctionCount() {
+    return junctionCountByLevel[world.level - 1];
   }
 
   function updateLevelLabel() {
@@ -323,6 +354,7 @@
     ctx.stroke();
 
     routeJunctions.forEach((junction, junctionIndex) => {
+      if (junctionIndex >= currentJunctionCount()) return;
       if (junction.mergeX < world.camera - 20 || junction.x > world.camera + width + 20) return;
       ["upper", "lower", "deadend"].forEach((side) => {
         const color = side === "upper" ? "#a8ebba" : side === "lower" ? "#e1c684" : "#c8abed";
@@ -636,11 +668,11 @@
     const measurementStatus = exactMatch ? "EXACT MATCH" : isAligned ? "IN TOLERANCE"
       : part ? "OUT OF SPEC" : world.routeChoicePending ? "CHOOSE ROUTE"
       : activeRoute ? activeRoute.side === "deadend" ? "SPORE COVE" : "STATION AHEAD"
-        : routeIndex < routeJunctions.length ? "NEXT JUNCTION" : "ROUTES CLEARED";
+        : routeIndex < currentJunctionCount() ? "NEXT JUNCTION" : "ROUTES CLEARED";
     const stationLabel = part ? `${part.name} ±${part.tolerance.toFixed(1)} MM`
       : activeRoute ? activeRoute.side === "deadend" ? "DORMANT SPORE COVE" : activeRoute.station.name
         : world.routeChoicePending ? "CHOOSE A ROUTE"
-        : routeIndex < routeJunctions.length ? `JUNCTION ${routeIndex + 1} / ${routeJunctions.length}` : "ROUTE NETWORK CLEARED";
+        : routeIndex < currentJunctionCount() ? `JUNCTION ${routeIndex + 1} / ${currentJunctionCount()}` : "ROUTE NETWORK CLEARED";
 
     ctx.save();
     ctx.fillStyle = "rgba(18, 31, 29, .91)";
@@ -742,7 +774,7 @@
 
   function showRouteChoice() {
     const junction = routeJunctions[routeIndex];
-    if (!junction) return;
+    if (!junction || routeIndex >= currentJunctionCount()) return;
     world.routeChoicePending = true;
     world.speed = 0;
     vehicle.x = junction.x;
@@ -750,13 +782,26 @@
     vehicle.vy = 0;
     vehicle.onGround = true;
     world.camera = Math.max(0, vehicle.x - width * 0.31);
-    routeChoiceTitle.textContent = `BRANCH JUNCTION ${String(routeIndex + 1).padStart(2, "0")} / ${String(routeJunctions.length).padStart(2, "0")}`;
+    routeChoiceTitle.textContent = world.level === precisionLevel
+      ? `PRECISION TRIAL · PART ${String(routeIndex + 1).padStart(2, "0")} / ${String(currentJunctionCount()).padStart(2, "0")}`
+      : `BRANCH JUNCTION ${String(routeIndex + 1).padStart(2, "0")} / ${String(currentJunctionCount()).padStart(2, "0")}`;
     const upper = createStationPart(junction.upper, world.level);
     const lower = createStationPart(junction.lower, world.level);
     upperStationName.textContent = upper.name;
     upperStationSpec.textContent = `${upper.width.toFixed(1)} ± ${upper.tolerance.toFixed(1)} MM`;
     lowerStationName.textContent = lower.name;
     lowerStationSpec.textContent = `${lower.width.toFixed(1)} ± ${lower.tolerance.toFixed(1)} MM`;
+    routeButtons.forEach((button) => {
+      button.disabled = world.level === precisionLevel && button.dataset.route === "deadend";
+    });
+    const deadEndOption = routeChoice.querySelector('[data-route="deadend"] small:last-child');
+    if (deadEndOption) {
+      deadEndOption.textContent = world.level === precisionLevel
+        ? "FIVE REQUIRED · NO DETOURS" : "+3 SPORES · BACKTRACK";
+    }
+    routeChoiceHint.innerHTML = world.level === precisionLevel
+      ? "SELECT <kbd>←</kbd><kbd>↑</kbd> UPPER OR <kbd>→</kbd><kbd>↓</kbd> LOWER · NO DETOURS"
+      : "STEER <kbd>←</kbd><kbd>↑</kbd> UPPER · <kbd>→</kbd><kbd>↓</kbd> LOWER · <kbd>E</kbd> DEAD END";
     routeChoice.hidden = false;
     updatePartDisplay();
   }
@@ -764,7 +809,9 @@
   function chooseRoute(side) {
     if (!world.routeChoicePending) return;
     const junction = routeJunctions[routeIndex];
-    if (!junction || (side !== "deadend" && !junction[side])) return;
+    if (!junction || routeIndex >= currentJunctionCount() ||
+        (world.level === precisionLevel && side === "deadend") ||
+        (side !== "deadend" && !junction[side])) return;
     activeRoute = {
       junctionIndex: routeIndex,
       side,
@@ -812,6 +859,7 @@
 
   function updateFuelDisplay() {
     const displayedFuel = Math.ceil(fuelRemaining);
+    fuelHeading.textContent = world.level === precisionLevel ? "MOVE LIMIT" : "FUEL";
     fuelLabel.innerHTML = `${String(displayedFuel).padStart(3, "0")} <small>M</small>`;
     fuelStat.classList.toggle("fuel-low", fuelRemaining <= fuelCapacity * 0.2);
   }
@@ -839,7 +887,7 @@
   function updateStudyStatus() {
     studyLabel.textContent = !world.started
       ? "READY"
-      : `${String(routeIndex + (world.routeChoicePending || activeRoute ? 1 : 0)).padStart(2, "0")}/${routeJunctions.length}`;
+      : `${String(routeIndex + (world.routeChoicePending || activeRoute ? 1 : 0)).padStart(2, "0")}/${currentJunctionCount()}`;
   }
 
   function updateWorkflow() {
@@ -883,7 +931,7 @@
   function updatePartDisplay(message) {
     const part = currentPart();
     if (part) {
-      partCounter.textContent = `STATION ${String(partIndex + 1).padStart(2, "0")} / ${String(routeJunctions.length).padStart(2, "0")}`;
+      partCounter.textContent = `${world.level === precisionLevel ? "PRECISION PART" : "STATION"} ${String(partIndex + 1).padStart(2, "0")} / ${String(currentJunctionCount()).padStart(2, "0")}`;
       partName.textContent = part.name;
       partDimension.textContent = `${part.width.toFixed(1)} ± ${part.tolerance.toFixed(1)} MM`;
       caliper.measured = isWithinTolerance(part);
@@ -891,28 +939,29 @@
         ? "EXACT MATCH · READY TO INSPECT"
         : caliper.measured ? "WITHIN TOLERANCE · READY TO INSPECT" : "ADJUST JAWS TO TARGET");
     } else if (world.routeChoicePending) {
-      partCounter.textContent = `JUNCTION ${String(routeIndex + 1).padStart(2, "0")} / ${String(routeJunctions.length).padStart(2, "0")}`;
+      partCounter.textContent = `JUNCTION ${String(routeIndex + 1).padStart(2, "0")} / ${String(currentJunctionCount()).padStart(2, "0")}`;
       partName.textContent = "CHOOSE A BRANCH";
-      partDimension.textContent = "2 STATIONS · 1 SPORE COVE";
+      partDimension.textContent = world.level === precisionLevel
+        ? "±0.1 MM · NO SPORE DETOURS" : "2 STATIONS · 1 SPORE COVE";
       inspectFeedback.textContent = message || "SELECT A ROUTE TO CONTINUE";
     } else if (activeRoute && activeRoute.side === "deadend") {
-      partCounter.textContent = `JUNCTION ${String(routeIndex + 1).padStart(2, "0")} / ${String(routeJunctions.length).padStart(2, "0")}`;
+      partCounter.textContent = `JUNCTION ${String(routeIndex + 1).padStart(2, "0")} / ${String(currentJunctionCount()).padStart(2, "0")}`;
       partName.textContent = activeRoute.deadEndReached ? "REVERSE TO RETURN" : "DORMANT SPORE COVE";
       partDimension.textContent = activeRoute.deadEndReached ? "BACKTRACK TO THE FORK" : "+3 SPORES · +75 POINTS";
       inspectFeedback.textContent = message || (activeRoute.deadEndReached ? "REVERSE TO THE JUNCTION" : "FOLLOW THE PURPLE HYPHAE");
     } else if (activeRoute) {
-      partCounter.textContent = `JUNCTION ${String(routeIndex + 1).padStart(2, "0")} / ${String(routeJunctions.length).padStart(2, "0")}`;
+      partCounter.textContent = `JUNCTION ${String(routeIndex + 1).padStart(2, "0")} / ${String(currentJunctionCount()).padStart(2, "0")}`;
       partName.textContent = `${activeRoute.side.toUpperCase()} ROUTE`;
       partDimension.textContent = activeRoute.station.name;
       inspectFeedback.textContent = message || (world.stationPaused ? "STATION READY" : activeRoute.stationComplete ? "REJOINING MAIN HYPHAE" : "DRIVE TO MEASUREMENT STATION");
-    } else if (routeIndex < routeJunctions.length) {
-      partCounter.textContent = `JUNCTION ${String(routeIndex + 1).padStart(2, "0")} / ${String(routeJunctions.length).padStart(2, "0")}`;
+    } else if (routeIndex < currentJunctionCount()) {
+      partCounter.textContent = `JUNCTION ${String(routeIndex + 1).padStart(2, "0")} / ${String(currentJunctionCount()).padStart(2, "0")}`;
       partName.textContent = "BRANCH STATIONS AHEAD";
       partDimension.textContent = "DRIVE TO THE NEXT FORK";
       inspectFeedback.textContent = message || "FOLLOW THE GLOWING TRAIL";
     } else {
       partCounter.textContent = "ALL STATIONS COMPLETE";
-      partName.textContent = `${acceptedParts} / ${routeJunctions.length} PASSED`;
+      partName.textContent = `${acceptedParts} / ${currentJunctionCount()} PASSED`;
       partDimension.textContent = "ROUTE NETWORK CLEARED";
       inspectFeedback.textContent = message || "FOLLOW THE MAIN HYPHAE";
     }
@@ -928,8 +977,8 @@
       : part ? "MEASURE, INSPECT, THEN SORT BY WIDTH"
         : world.routeChoicePending ? "CHOOSE A STATION OR SPORE DEAD END"
           : activeRoute ? `FOLLOW THE ${activeRoute.side.toUpperCase()} ROUTE`
-            : routeIndex < routeJunctions.length ? "DRIVE TO THE NEXT JUNCTION"
-              : `ROUTE COMPLETE · ${sortedCorrect}/${routeJunctions.length} SORTED RIGHT`);
+            : routeIndex < currentJunctionCount() ? "DRIVE TO THE NEXT JUNCTION"
+              : `ROUTE COMPLETE · ${sortedCorrect}/${currentJunctionCount()} SORTED RIGHT`);
     updateStudyStatus();
     updateWorkflow();
   }
@@ -962,6 +1011,12 @@
       if (!consumeFuel(10)) return;
       rejectedParts++;
       updateScore(-25);
+      if (world.level === precisionLevel) {
+        updatePartDisplay("OUT OF SPEC · -10 M · ADJUST AND RETRY");
+        playTone(190, 0.18);
+        if (fuelRemaining === 0) strandVehicle();
+        return;
+      }
       partIndex++;
       awaitingSort = false;
       resumeFromStation();
@@ -988,6 +1043,15 @@
     const part = currentPart();
     if (!world.started || !part || !awaitingSort) return;
     const correct = bin === binForWidth(part.width);
+    if (!correct && world.level === precisionLevel) {
+      sortedIncorrect++;
+      if (!consumeFuel(10)) return;
+      updateScore(-25);
+      updatePartDisplay("WRONG LANE · -10 M · CHOOSE THE CORRECT LANE");
+      playTone(190, 0.18);
+      if (fuelRemaining === 0) strandVehicle();
+      return;
+    }
     if (correct) sortedCorrect++;
     else sortedIncorrect++;
     updateScore(correct ? 50 : -25);
@@ -995,9 +1059,9 @@
     partIndex++;
     resumeFromStation();
     updatePartDisplay();
-    sortPrompt.textContent = routeIndex < routeJunctions.length
+    sortPrompt.textContent = routeIndex < currentJunctionCount()
       ? `${correct ? "CORRECT LANE · +50" : "WRONG LANE · -25"}`
-      : `ALL SORTED · ${sortedCorrect}/${routeJunctions.length} RIGHT`;
+      : `ALL SORTED · ${sortedCorrect}/${currentJunctionCount()} RIGHT`;
     playTone(correct ? 660 : 190, correct ? 0.1 : 0.18);
   }
 
@@ -1068,7 +1132,7 @@
 
     const previousX = vehicle.x;
     let nextX = Math.max(100, vehicle.x + world.speed * dt);
-    const nextJunction = routeJunctions[routeIndex];
+    const nextJunction = routeIndex < currentJunctionCount() ? routeJunctions[routeIndex] : null;
     if (!activeRoute && nextJunction && nextX >= nextJunction.x) {
       const distanceToJunction = Math.max(0, (nextJunction.x - vehicle.x) / 10);
       if (fuelRemaining <= distanceToJunction) {
@@ -1219,7 +1283,8 @@
     updateStudyStatus();
     updateWorkflow();
     completeCard.hidden = false;
-    if (world.level < 3) {
+    victorySummary.hidden = true;
+    if (world.level < levelThemes.length) {
       completeKicker.textContent = `LEVEL ${world.level} COMPLETE`;
       completeHeading.textContent = `Level ${world.level}`;
       completeWord.textContent = "cleared.";
@@ -1234,10 +1299,14 @@
         else progressionNote.textContent = `LEVEL ${world.level + 1} STARTS IN ${seconds}...`;
       }, 1000);
     } else {
-      completeKicker.textContent = "EXPEDITION COMPLETE";
-      completeHeading.textContent = "All three levels";
-      completeWord.textContent = "complete.";
-      resultCopy.textContent = `${score} points. ${exactMatches} exact matches in this level, ${rejectedParts} rejected parts, and ${world.spores} spores gathered.`;
+      completeKicker.textContent = "FIVE-PART PRECISION TRIAL CLEARED";
+      completeHeading.textContent = "Victory!";
+      completeWord.textContent = "expedition complete.";
+      resultCopy.textContent = `All five precision parts were measured and sorted within the 600 m move limit, with ${exactMatches} exact matches and ${world.spores} spores gathered.`;
+      victoryOperator.textContent = operatorNameInput.value.trim().slice(0, 24) || "Field Operator";
+      victoryScore.textContent = score.toLocaleString("en-US");
+      victoryLevels.textContent = `${world.level} / ${levelThemes.length}`;
+      victorySummary.hidden = false;
       endButtonLabel.textContent = "REPLAY CAMPAIGN";
       progressionNote.hidden = true;
     }
@@ -1245,7 +1314,7 @@
   }
 
   function startNextLevel() {
-    if (world.level >= 3) return;
+    if (world.level >= levelThemes.length) return;
     if (progressionTimer !== null) {
       window.clearInterval(progressionTimer);
       progressionTimer = null;
@@ -1284,16 +1353,17 @@
     resetHazardState();
     buildDecor();
     completeCard.hidden = true;
+    victorySummary.hidden = true;
     routeChoice.hidden = true;
     strandedCard.hidden = true;
     updateLevelLabel();
     updateFuelDisplay();
-    setCaliperOpening(24);
+    setCaliperOpening(world.level === precisionLevel ? 34.9 : 24);
     updatePartDisplay();
   }
 
   function continueCampaign() {
-    if (world.level < 3) startNextLevel();
+    if (world.level < levelThemes.length) startNextLevel();
     else restart();
   }
 
@@ -1334,10 +1404,11 @@
     vehicle.wheelSpin = 0;
     vehicle.onGround = true;
     scoreLabel.textContent = "0000";
-    setCaliperOpening(24);
+    setCaliperOpening(world.level === precisionLevel ? 34.9 : 24);
     collected.clear();
     resetHazardState();
     completeCard.hidden = true;
+    victorySummary.hidden = true;
     strandedCard.hidden = true;
     routeChoice.hidden = true;
     progressionNote.hidden = true;
@@ -1388,10 +1459,11 @@
     collected.clear();
     resetHazardState();
     completeCard.hidden = true;
+    victorySummary.hidden = true;
     strandedCard.hidden = true;
     routeChoice.hidden = true;
     progressionNote.hidden = true;
-    setCaliperOpening(24);
+    setCaliperOpening(world.level === precisionLevel ? 34.9 : 24);
     updateFuelDisplay();
     updatePartDisplay();
     sporesLabel.innerHTML = `${String(world.spores).padStart(2, "0")} <small>✳</small>`;

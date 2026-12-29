@@ -115,6 +115,20 @@ canvas { display: block; width: 100%; height: 100%; touch-action: none; }
 .card-kicker { color: var(--moss); font-size: 9px; }
 .start-card p, .complete-card p { color: #b1b9aa; line-height: 1.7; font-size: 12px; margin: 0 0 22px; }
 .progression-note { margin: -10px 0 16px; color: var(--moss); font: 8px "DM Mono", monospace; letter-spacing: .1em; }
+.operator-field { display: grid; gap: 6px; margin: -5px 0 15px; color: var(--moss); font: 8px "DM Mono", monospace; letter-spacing: .1em; }
+.operator-field input {
+  width: 100%; min-height: 34px; padding: 8px 10px; border: 1px solid #83937e66; border-radius: 2px;
+  color: var(--ink); background: #1c2a24; font: 11px "DM Mono", monospace; letter-spacing: .03em;
+}
+.operator-field input:focus-visible { outline: 1px solid var(--moss); border-color: var(--moss); }
+.victory-summary {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 9px 12px; margin: -7px 0 17px;
+  padding: 11px; border: 1px solid #a6c87755; background: rgba(28, 43, 35, .88);
+}
+.victory-summary div { display: grid; gap: 5px; min-width: 0; }
+.victory-summary div:first-child { grid-column: 1 / -1; }
+.victory-summary span { color: #91a08e; font: 7px "DM Mono", monospace; letter-spacing: .1em; }
+.victory-summary strong { overflow-wrap: anywhere; color: var(--ink); font: 11px "DM Mono", monospace; letter-spacing: .04em; }
 .start-button {
   align-self: flex-start; display: flex; align-items: center; gap: 20px; border: 0; border-radius: 2px;
   background: var(--moss); color: #18221a; padding: 13px 16px; font-family: "DM Mono", monospace;
