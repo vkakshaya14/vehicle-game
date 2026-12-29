@@ -943,7 +943,7 @@
   }
 
   function updateCaliperFromPointer(event) {
-    if (awaitingSort || !currentPart()) return false;
+    if (world.stranded || awaitingSort || !currentPart()) return false;
     const rect = canvas.getBoundingClientRect();
     const pointerX = event.clientX - rect.left;
     const pointerY = event.clientY - rect.top;
@@ -989,7 +989,8 @@
     world.speed = Math.max(-55, Math.min(190, world.speed));
 
     const groundY = travelSurface(vehicle.x) - 3;
-    if (vehicle.onGround && jumpPressed && world.speed > 4) {
+    const jumpReady = vehicle.onGround || vehicle.y >= groundY - 6;
+    if (jumpReady && jumpPressed && world.speed > 4) {
       vehicle.vy = -230;
       vehicle.onGround = false;
       playTone(390, 0.07);
