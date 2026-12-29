@@ -807,6 +807,19 @@
     fuelStat.classList.toggle("fuel-low", fuelRemaining <= fuelCapacity * 0.2);
   }
 
+  function consumeFuel(amount) {
+    if (!world.started || world.stranded) return false;
+    if (fuelRemaining < amount) {
+      fuelRemaining = 0;
+      updateFuelDisplay();
+      strandVehicle();
+      return false;
+    }
+    fuelRemaining = Math.max(0, fuelRemaining - amount);
+    updateFuelDisplay();
+    return true;
+  }
+
   function updateStudyStatus() {
     studyLabel.textContent = !world.started
       ? "READY"
@@ -866,16 +879,23 @@
     updateStudyStatus();
   }
 
-  function setCaliperOpening(mm) {
-    if (awaitingSort) return;
+  function setCaliperOpening(mm, chargeFuel) {
+    if (awaitingSort || world.stranded) return;
     const wasMeasured = caliper.measured;
-    caliper.opening = Number(Math.max(10, Math.min(70, mm)).toFixed(1));
+    const nextOpening = Number(Math.max(10, Math.min(70, mm)).toFixed(1));
+    if (chargeFuel && nextOpening !== caliper.opening && !consumeFuel(1)) {
+      caliperRange.value = caliper.opening.toFixed(1);
+      caliperReading.innerHTML = `${caliper.opening.toFixed(1)} <small>MM</small>`;
+      return;
+    }
+    caliper.opening = nextOpening;
     const part = currentPart();
     caliper.measured = part !== null && isWithinTolerance(part);
     caliperRange.value = caliper.opening.toFixed(1);
     caliperReading.innerHTML = `${caliper.opening.toFixed(1)} <small>MM</small>`;
     if (caliper.measured && !wasMeasured) playTone(740, 0.14);
     updatePartDisplay();
+    if (chargeFuel && fuelRemaining === 0) strandVehicle();
   }
 
   function inspectPart() {
@@ -883,6 +903,7 @@
     if (!world.started || !part || awaitingSort) return;
     const passed = isWithinTolerance(part);
     if (!passed) {
+      if (!consumeFuel(10)) return;
       rejectedParts++;
       updateScore(-25);
       partIndex++;
@@ -891,6 +912,7 @@
       updatePartDisplay();
       sortPrompt.textContent = currentPart() ? "OUT OF TOLERANCE · REJECTED -25" : "OUT OF TOLERANCE · REJECTED -25";
       playTone(190, 0.18);
+      if (fuelRemaining === 0) strandVehicle();
       return;
     }
 
@@ -936,7 +958,7 @@
     const scaleWidth = scaleEnd - scaleStart;
     const minimumX = scaleStart + scaleWidth * 10 / 70;
     const ratio = Math.max(0, Math.min(1, (pointerX - minimumX) / (scaleEnd - minimumX)));
-    setCaliperOpening(10 + ratio * 60);
+    setCaliperOpening(10 + ratio * 60, true);
     return true;
   }
 
@@ -968,7 +990,7 @@
 
     const groundY = travelSurface(vehicle.x) - 3;
     if (vehicle.onGround && jumpPressed && world.speed > 4) {
-      vehicle.vy = -210;
+      vehicle.vy = -230;
       vehicle.onGround = false;
       playTone(390, 0.07);
     }
@@ -1289,6 +1311,8 @@
     scoreLabel.textContent = score < 0
       ? `-${String(Math.abs(score)).padStart(3, "0")}`
       : String(score).padStart(4, "0");
+    distanceLabel.innerHTML = "000 <small>M</small>";
+    speedLabel.textContent = "00";
     fuelRemaining = fuelCapacity;
     vehicle.x = 115;
     vehicle.y = 0;
@@ -1333,8 +1357,8 @@
     event.currentTarget.setAttribute("aria-label", soundOn ? "Mute sound" : "Turn sound on");
     if (soundOn) playTone(520, 0.07);
   });
-  document.getElementById("jaw-decrease").addEventListener("click", () => setCaliperOpening(caliper.opening - 0.1));
-  document.getElementById("jaw-increase").addEventListener("click", () => setCaliperOpening(caliper.opening + 0.1));
+  document.getElementById("jaw-decrease").addEventListener("click", () => setCaliperOpening(caliper.opening - 0.1, true));
+  document.getElementById("jaw-increase").addEventListener("click", () => setCaliperOpening(caliper.opening + 0.1, true));
   inspectButton.addEventListener("click", inspectPart);
   routeButtons.forEach((button) => {
     button.addEventListener("click", () => chooseRoute(button.dataset.route));
@@ -1342,7 +1366,7 @@
   sortButtons.forEach((button) => {
     button.addEventListener("click", () => sortPart(button.dataset.bin));
   });
-  caliperRange.addEventListener("input", () => setCaliperOpening(Number(caliperRange.value)));
+  caliperRange.addEventListener("input", () => setCaliperOpening(Number(caliperRange.value), true));
 
   window.addEventListener("keydown", (event) => {
     if (event.target === caliperRange) return;
@@ -1364,8 +1388,8 @@
   window.addEventListener("keyup", (event) => keys.delete(event.key));
   window.addEventListener("keydown", (event) => {
     if (event.repeat || !world.started || awaitingSort || !currentPart()) return;
-    if (event.key === "[") setCaliperOpening(caliper.opening - 0.1);
-    if (event.key === "]") setCaliperOpening(caliper.opening + 0.1);
+    if (event.key === "[") setCaliperOpening(caliper.opening - 0.1, true);
+    if (event.key === "]") setCaliperOpening(caliper.opening + 0.1, true);
   });
   window.addEventListener("blur", () => {
     keys.clear();

@@ -138,6 +138,7 @@ kbd { font: inherit; border: 1px solid #72817666; padding: 3px 5px; border-radiu
 #caliper-reading small { color: var(--moss); font-size: 9px; }
 .part-spec { grid-area: spec; display: flex; flex-direction: column; gap: 4px; }
 .part-spec span { color: #829085; font: 7px "DM Mono", monospace; letter-spacing: .08em; }
+.part-spec .fuel-action-hint { color: #c7a36e; font-size: 6px; }
 .part-spec strong { color: #e3ead8; font: 11px "DM Mono", monospace; }
 #inspect-feedback { color: var(--moss); }
 .inspect-button {
