@@ -9,8 +9,10 @@ Open `index.html` in a modern browser. Use the arrow keys or A/D to drive, Space
 or Up to hop, and Down to brake. On touch screens, use the on-screen controls.
 The vehicle follows a glowing main hyphae trail, with connected branches
 weaving between fungal nodes. At junctions, steer with the arrow keys or choose
-an upper/lower route on screen; the left/right keys also pitch the vehicle in
-midair.
+an upper/lower measurement route on screen. Press `E` or choose the purple
+spore-cove route to explore a dead end; collect its dormant spores, then hold
+Left to reverse back to the fork. Hop with Space to clear root hazards: a root
+impact slows the vehicle and costs 35 points.
 Collect glowing spores, inspect route-specific fungal-machine parts with
 different widths and tolerances, and travel 500 meters to clear each level.
 Progress automatically through three underground groves; tolerances tighten

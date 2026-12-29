@@ -35,6 +35,7 @@
   const upperStationSpec = document.getElementById("upper-station-spec");
   const lowerStationName = document.getElementById("lower-station-name");
   const lowerStationSpec = document.getElementById("lower-station-spec");
+  const collisionToast = document.getElementById("collision-toast");
   const keys = new Set();
   const touch = { left: false, right: false, jump: false };
   const world = { level: 1, distance: 0, spores: 0, speed: 0, camera: 0, started: false, complete: false, routeChoicePending: false, stationPaused: false };
@@ -46,17 +47,17 @@
   ];
   const routeJunctions = [
     {
-      x: 850, stationX: 990, mergeX: 1190,
+      x: 850, stationX: 990, deadEndX: 1110, mergeX: 1190,
       upper: { name: "GILL MEASUREMENT", width: 32.4, tolerance: 0.3 },
       lower: { name: "ROOT GAUGE", width: 47.6, tolerance: 0.4 }
     },
     {
-      x: 2200, stationX: 2340, mergeX: 2540,
+      x: 2200, stationX: 2340, deadEndX: 2460, mergeX: 2540,
       upper: { name: "SPORE CALIPER", width: 41.2, tolerance: 0.3 },
       lower: { name: "CAP BEARING", width: 28.4, tolerance: 0.2 }
     },
     {
-      x: 3550, stationX: 3690, mergeX: 3890,
+      x: 3550, stationX: 3690, deadEndX: 3810, mergeX: 3890,
       upper: { name: "GLOW CORE", width: 55.1, tolerance: 0.4 },
       lower: { name: "MYCELIUM HUB", width: 36.7, tolerance: 0.2 }
     }
@@ -81,6 +82,9 @@
   let score = 0;
   let awaitingSort = false;
   let progressionTimer = null;
+  let collisionTimer = null;
+  const rootHazards = [{ x: 1570, hit: false }, { x: 2930, hit: false }, { x: 4300, hit: false }];
+  const awakenedDeadEnds = new Set();
   const collected = new Set();
   const decor = [];
 
@@ -304,15 +308,17 @@
 
     routeJunctions.forEach((junction, junctionIndex) => {
       if (junction.mergeX < world.camera - 20 || junction.x > world.camera + width + 20) return;
-      ["upper", "lower"].forEach((side) => {
-        const color = side === "upper" ? "#a8ebba" : "#e1c684";
+      ["upper", "lower", "deadend"].forEach((side) => {
+        const color = side === "upper" ? "#a8ebba" : side === "lower" ? "#e1c684" : "#c8abed";
+        const pathEnd = side === "deadend" ? junction.deadEndX : junction.mergeX;
         const traceBranch = () => tracePath(
           (worldX) => branchSurfaceY(junction, side, worldX) - 2,
           junction.x,
-          junction.mergeX
+          pathEnd
         );
         traceBranch();
-        ctx.strokeStyle = side === "upper" ? "rgba(131, 224, 169, .28)" : "rgba(225, 191, 121, .26)";
+        ctx.strokeStyle = side === "upper" ? "rgba(131, 224, 169, .28)"
+          : side === "lower" ? "rgba(225, 191, 121, .26)" : "rgba(200, 171, 237, .28)";
         ctx.lineWidth = 8;
         ctx.shadowColor = color;
         ctx.shadowBlur = 11;
@@ -323,8 +329,9 @@
         ctx.shadowBlur = 4;
         ctx.stroke();
 
-        const stationX = junction.stationX - world.camera;
-        const stationY = branchSurfaceY(junction, side, junction.stationX);
+        const stationWorldX = side === "deadend" ? junction.deadEndX : junction.stationX;
+        const stationX = stationWorldX - world.camera;
+        const stationY = branchSurfaceY(junction, side, stationWorldX);
         if (stationX >= -35 && stationX <= width + 35) {
           ctx.fillStyle = "rgba(21, 34, 29, .92)";
           ctx.strokeStyle = color;
@@ -336,17 +343,30 @@
           ctx.fillStyle = color;
           ctx.font = "6px monospace";
           ctx.textAlign = "center";
-          ctx.fillText(side === "upper" ? "UPPER" : "LOWER", stationX, stationY - 20);
+          ctx.fillText(side === "deadend" ? "DEAD END" : side === "upper" ? "UPPER" : "LOWER", stationX, stationY - 20);
           ctx.beginPath();
           ctx.moveTo(stationX, stationY - 14);
           ctx.lineTo(stationX, stationY - 4);
           ctx.stroke();
+          if (side === "deadend") {
+            const awake = awakenedDeadEnds.has(`${world.level}-${junctionIndex}`);
+            ctx.fillStyle = awake ? "#e5f3aa" : "#7c765f";
+            ctx.shadowColor = awake ? "#d4f69b" : "#b9a87d";
+            ctx.shadowBlur = awake ? 13 : 3;
+            for (let i = -1; i <= 1; i++) {
+              ctx.beginPath();
+              ctx.arc(stationX + i * 5, stationY - 7 - (i === 0 ? 3 : 0), 3, 0, Math.PI * 2);
+              ctx.fill();
+            }
+            ctx.shadowBlur = 0;
+          }
         }
       });
 
       const startX = junction.x - world.camera;
       const mergeX = junction.mergeX - world.camera;
-      for (const x of [startX, mergeX]) {
+      const deadEndScreenX = junction.deadEndX - world.camera;
+      for (const x of [startX, mergeX, deadEndScreenX]) {
         if (x < -10 || x > width + 10) continue;
         ctx.beginPath();
         ctx.fillStyle = "#d7edaa";
@@ -361,11 +381,15 @@
   }
 
   function branchSurfaceY(junction, side, worldX) {
-    const progress = (worldX - junction.x) / (junction.mergeX - junction.x);
-    if (progress <= 0 || progress >= 1) return terrain(worldX);
-    const blend = progress < 0.22 ? progress / 0.22 : progress > 0.78 ? (1 - progress) / 0.22 : 1;
+    const deadEnd = side === "deadend";
+    const routeEnd = deadEnd ? junction.deadEndX : junction.mergeX;
+    const progress = (worldX - junction.x) / (routeEnd - junction.x);
+    if (progress <= 0 || progress >= 1 && !deadEnd) return terrain(worldX);
+    const blend = deadEnd
+      ? Math.min(1, progress / 0.24)
+      : progress < 0.22 ? progress / 0.22 : progress > 0.78 ? (1 - progress) / 0.22 : 1;
     const eased = blend * blend * (3 - 2 * blend);
-    const lift = side === "upper" ? 70 : 38;
+    const lift = deadEnd ? 92 : side === "upper" ? 70 : 38;
     return terrain(worldX) - lift * eased;
   }
 
@@ -375,6 +399,101 @@
       return branchSurfaceY(junction, activeRoute.side, worldX);
     }
     return terrain(worldX);
+  }
+
+  function drawRootHazards() {
+    rootHazards.forEach((hazard) => {
+      const screenX = hazard.x - world.camera;
+      if (screenX < -30 || screenX > width + 30) return;
+      const surfaceY = terrain(hazard.x);
+      ctx.fillStyle = hazard.hit ? "#3d4e41" : "#64513a";
+      ctx.strokeStyle = hazard.hit ? "#788b68" : "#b9a06d";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(screenX - 15, surfaceY);
+      ctx.lineTo(screenX - 10, surfaceY - 15);
+      ctx.lineTo(screenX - 4, surfaceY - 10);
+      ctx.lineTo(screenX + 2, surfaceY - 25);
+      ctx.lineTo(screenX + 7, surfaceY - 11);
+      ctx.lineTo(screenX + 13, surfaceY - 17);
+      ctx.lineTo(screenX + 16, surfaceY);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    });
+  }
+
+  function vehicleBounds() {
+    return {
+      left: vehicle.x - 24,
+      right: vehicle.x + 24,
+      top: vehicle.y - 31,
+      bottom: vehicle.y + 3
+    };
+  }
+
+  function intersects(first, second) {
+    return first.left < second.right && first.right > second.left &&
+      first.top < second.bottom && first.bottom > second.top;
+  }
+
+  function showCollisionToast(message) {
+    collisionToast.textContent = message;
+    collisionToast.hidden = false;
+    if (collisionTimer !== null) window.clearTimeout(collisionTimer);
+    collisionTimer = window.setTimeout(() => {
+      collisionToast.hidden = true;
+      collisionTimer = null;
+    }, 1800);
+  }
+
+  function resetHazardState() {
+    rootHazards.forEach((hazard) => { hazard.hit = false; });
+    awakenedDeadEnds.clear();
+    collisionToast.hidden = true;
+    if (collisionTimer !== null) {
+      window.clearTimeout(collisionTimer);
+      collisionTimer = null;
+    }
+  }
+
+  function checkRootCollisions() {
+    const bounds = vehicleBounds();
+    for (const hazard of rootHazards) {
+      if (hazard.hit) continue;
+      const surfaceY = terrain(hazard.x);
+      const hazardBounds = {
+        left: hazard.x - 14,
+        right: hazard.x + 14,
+        top: surfaceY - 24,
+        bottom: surfaceY - 4
+      };
+      if (!intersects(bounds, hazardBounds)) continue;
+      hazard.hit = true;
+      world.speed = Math.sign(world.speed) * Math.min(Math.abs(world.speed), 28);
+      updateScore(-35);
+      showCollisionToast("ROOT IMPACT · -35");
+      playTone(150, 0.2);
+    }
+  }
+
+  function wakeDormantSpore(junction) {
+    const surfaceY = branchSurfaceY(junction, "deadend", junction.deadEndX);
+    const sporeBounds = {
+      left: junction.deadEndX - 13,
+      right: junction.deadEndX + 13,
+      top: surfaceY - 30,
+      bottom: surfaceY - 5
+    };
+    if (!intersects(vehicleBounds(), sporeBounds)) return false;
+    const cacheKey = `${world.level}-${activeRoute.junctionIndex}`;
+    if (awakenedDeadEnds.has(cacheKey)) return true;
+    awakenedDeadEnds.add(cacheKey);
+    world.spores += 3;
+    updateScore(75);
+    showCollisionToast("DORMANT SPORE AWAKENED · +3 SPORES · +75");
+    playTone(830, 0.18);
+    return true;
   }
 
   function sporePosition(index) {
@@ -491,9 +610,11 @@
     const isAligned = part !== null && isWithinTolerance(part);
     const measurementStatus = exactMatch ? "EXACT MATCH" : isAligned ? "IN TOLERANCE"
       : part ? "OUT OF SPEC" : world.routeChoicePending ? "CHOOSE ROUTE"
-        : activeRoute ? "STATION AHEAD" : routeIndex < routeJunctions.length ? "NEXT JUNCTION" : "ROUTES CLEARED";
+      : activeRoute ? activeRoute.side === "deadend" ? "SPORE COVE" : "STATION AHEAD"
+        : routeIndex < routeJunctions.length ? "NEXT JUNCTION" : "ROUTES CLEARED";
     const stationLabel = part ? `${part.name} ±${part.tolerance.toFixed(1)} MM`
-      : activeRoute ? activeRoute.station.name : world.routeChoicePending ? "CHOOSE UPPER OR LOWER"
+      : activeRoute ? activeRoute.side === "deadend" ? "DORMANT SPORE COVE" : activeRoute.station.name
+        : world.routeChoicePending ? "CHOOSE A ROUTE"
         : routeIndex < routeJunctions.length ? `JUNCTION ${routeIndex + 1} / ${routeJunctions.length}` : "ROUTE NETWORK CLEARED";
 
     ctx.save();
@@ -618,18 +739,19 @@
   function chooseRoute(side) {
     if (!world.routeChoicePending) return;
     const junction = routeJunctions[routeIndex];
-    if (!junction || !junction[side]) return;
+    if (!junction || (side !== "deadend" && !junction[side])) return;
     activeRoute = {
       junctionIndex: routeIndex,
       side,
-      station: createStationPart(junction[side], world.level),
+      station: side === "deadend" ? null : createStationPart(junction[side], world.level),
+      deadEndReached: false,
       stationComplete: false
     };
     world.routeChoicePending = false;
     routeChoice.hidden = true;
     world.speed = 85;
     updatePartDisplay(`${side.toUpperCase()} ROUTE SELECTED · STATION AHEAD`);
-    playTone(side === "upper" ? 580 : 420, 0.12);
+    playTone(side === "upper" ? 580 : side === "lower" ? 420 : 760, 0.12);
   }
 
   function resumeFromStation() {
@@ -680,6 +802,11 @@
       partName.textContent = "CHOOSE A BRANCH";
       partDimension.textContent = "TWO STATIONS AHEAD";
       inspectFeedback.textContent = message || "SELECT A ROUTE TO CONTINUE";
+    } else if (activeRoute && activeRoute.side === "deadend") {
+      partCounter.textContent = `JUNCTION ${String(routeIndex + 1).padStart(2, "0")} / ${String(routeJunctions.length).padStart(2, "0")}`;
+      partName.textContent = activeRoute.deadEndReached ? "REVERSE TO RETURN" : "DORMANT SPORE COVE";
+      partDimension.textContent = activeRoute.deadEndReached ? "BACKTRACK TO THE FORK" : "+3 SPORES · +75 POINTS";
+      inspectFeedback.textContent = message || (activeRoute.deadEndReached ? "REVERSE TO THE JUNCTION" : "FOLLOW THE PURPLE HYPHAE");
     } else if (activeRoute) {
       partCounter.textContent = `JUNCTION ${String(routeIndex + 1).padStart(2, "0")} / ${String(routeJunctions.length).padStart(2, "0")}`;
       partName.textContent = `${activeRoute.side.toUpperCase()} ROUTE`;
@@ -706,7 +833,7 @@
     sortPrompt.textContent = message || (awaitingSort
       ? "CHOOSE A SIZE LANE FOR THIS PART"
       : part ? "MEASURE, INSPECT, THEN SORT BY WIDTH"
-        : world.routeChoicePending ? "CHOOSE AN UPPER OR LOWER STATION"
+        : world.routeChoicePending ? "CHOOSE A STATION OR SPORE DEAD END"
           : activeRoute ? `FOLLOW THE ${activeRoute.side.toUpperCase()} ROUTE`
             : routeIndex < routeJunctions.length ? "DRIVE TO THE NEXT JUNCTION"
               : `ROUTE COMPLETE · ${sortedCorrect}/${routeJunctions.length} SORTED RIGHT`);
@@ -792,6 +919,7 @@
     drawBackground();
     drawGround();
     drawTravelPaths();
+    drawRootHazards();
     drawSpores();
     drawCaliper();
     drawVehicle();
@@ -838,7 +966,20 @@
       speedLabel.textContent = "00";
       return;
     }
-    if (activeRoute && nextX >= routeJunctions[activeRoute.junctionIndex].mergeX) {
+    if (activeRoute && activeRoute.side === "deadend") {
+      const junction = routeJunctions[activeRoute.junctionIndex];
+      if (!activeRoute.deadEndReached && nextX < junction.x) nextX = junction.x;
+      if (nextX >= junction.deadEndX) {
+        nextX = junction.deadEndX;
+        if (!activeRoute.deadEndReached) {
+          activeRoute.deadEndReached = true;
+          world.speed = 0;
+          updatePartDisplay("DORMANT SPORE FOUND · REVERSE TO RETURN");
+        }
+      } else if (activeRoute.deadEndReached && nextX <= junction.x) {
+        nextX = junction.x;
+      }
+    } else if (activeRoute && nextX >= routeJunctions[activeRoute.junctionIndex].mergeX) {
       nextX = routeJunctions[activeRoute.junctionIndex].mergeX;
     }
     const slopeAngle = (travelSurface(nextX + 13) - travelSurface(nextX - 13)) / 26;
@@ -850,7 +991,25 @@
     world.camera = Math.max(0, vehicle.x - width * 0.31);
     world.distance = Math.max(0, Math.floor((vehicle.x - 100) / 10));
 
-    if (activeRoute && !world.stationPaused) {
+    if (activeRoute && activeRoute.side === "deadend" && activeRoute.deadEndReached) {
+      const junction = routeJunctions[activeRoute.junctionIndex];
+      if (vehicle.x >= junction.deadEndX) {
+        vehicle.x = junction.deadEndX;
+        vehicle.y = travelSurface(vehicle.x) - 3;
+        vehicle.vy = 0;
+        vehicle.onGround = true;
+        wakeDormantSpore(junction);
+      } else if (vehicle.x <= junction.x) {
+        vehicle.x = junction.x;
+        vehicle.y = terrain(vehicle.x) - 3;
+        vehicle.vy = 0;
+        vehicle.onGround = true;
+        world.speed = 0;
+        activeRoute = null;
+        routeIndex++;
+        updatePartDisplay("SPORE COVE CLEARED · CHOOSE THE NEXT FORK");
+      }
+    } else if (activeRoute && activeRoute.side !== "deadend" && !world.stationPaused) {
       const junction = routeJunctions[activeRoute.junctionIndex];
       if (!activeRoute.stationComplete && vehicle.x >= junction.stationX) {
         vehicle.x = junction.stationX;
@@ -869,6 +1028,7 @@
     }
     world.camera = Math.max(0, vehicle.x - width * 0.31);
     world.distance = Math.max(0, Math.floor((vehicle.x - 100) / 10));
+    checkRootCollisions();
 
     for (let i = 0; i < 1000; i++) {
       if (collected.has(i)) continue;
@@ -965,6 +1125,7 @@
     vehicle.onGround = true;
     jumpWasDown = false;
     collected.clear();
+    resetHazardState();
     buildDecor();
     completeCard.hidden = true;
     routeChoice.hidden = true;
@@ -1012,6 +1173,7 @@
     scoreLabel.textContent = "0000";
     setCaliperOpening(24);
     collected.clear();
+    resetHazardState();
     completeCard.hidden = true;
     routeChoice.hidden = true;
     progressionNote.hidden = true;
@@ -1059,6 +1221,11 @@
         ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(event.key)) {
       event.preventDefault();
       chooseRoute(["ArrowUp", "ArrowLeft"].includes(event.key) ? "upper" : "lower");
+      return;
+    }
+    if (world.routeChoicePending && !event.repeat && (event.key === "e" || event.key === "E")) {
+      event.preventDefault();
+      chooseRoute("deadend");
       return;
     }
     if (["ArrowLeft", "ArrowRight", "ArrowDown", "ArrowUp", " "].includes(event.key)) event.preventDefault();

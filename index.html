@@ -48,17 +48,22 @@
           <strong>Choose a measurement station</strong>
           <div class="route-options">
             <button type="button" data-route="upper">
-              <span>← / ↑ UPPER ROUTE</span>
+              <span>← / ↑ UPPER</span>
               <small id="upper-station-name">GILL STATION</small>
               <small id="upper-station-spec">32.4 ± 0.3 MM</small>
             </button>
             <button type="button" data-route="lower">
-              <span>→ / ↓ LOWER ROUTE</span>
+              <span>→ / ↓ LOWER</span>
               <small id="lower-station-name">ROOT STATION</small>
               <small id="lower-station-spec">47.6 ± 0.4 MM</small>
             </button>
+            <button type="button" data-route="deadend">
+              <span>E / ✳ DEAD END</span>
+              <small>DORMANT SPORE COVE</small>
+              <small>+3 SPORES · BACKTRACK</small>
+            </button>
           </div>
-          <div class="card-hint">STEER WITH <kbd>←</kbd><kbd>↑</kbd> / <kbd>→</kbd><kbd>↓</kbd></div>
+          <div class="card-hint">STEER <kbd>←</kbd><kbd>↑</kbd> UPPER · <kbd>→</kbd><kbd>↓</kbd> LOWER · <kbd>E</kbd> DEAD END</div>
         </div>
         <div class="complete-card" id="complete-card" hidden>
           <span class="card-kicker" id="complete-kicker">LEVEL 1 COMPLETE</span>
@@ -69,6 +74,7 @@
         </div>
         <div class="corner-label">EST. 2025 <span>·</span> MYCOLOGICAL SURVEY UNIT</div>
         <div class="speed-readout" aria-hidden="true"><span id="speed">00</span><small>KM/H</small></div>
+        <div class="collision-toast" id="collision-toast" role="status" hidden></div>
       </div>
 
       <div class="caliper-toolbar" aria-label="Manual caliper adjustment">
