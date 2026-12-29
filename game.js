@@ -820,6 +820,13 @@
     return true;
   }
 
+  function refundFuel(amount) {
+    const refunded = Math.min(amount, fuelCapacity - fuelRemaining);
+    fuelRemaining += refunded;
+    updateFuelDisplay();
+    return refunded;
+  }
+
   function updateStudyStatus() {
     studyLabel.textContent = !world.started
       ? "READY"
@@ -883,7 +890,8 @@
     if (awaitingSort || world.stranded) return;
     const wasMeasured = caliper.measured;
     const nextOpening = Number(Math.max(10, Math.min(70, mm)).toFixed(1));
-    if (chargeFuel && nextOpening !== caliper.opening && !consumeFuel(1)) {
+    const adjustmentCost = Math.round(Math.abs(nextOpening - caliper.opening) * 10);
+    if (chargeFuel && adjustmentCost > 0 && !consumeFuel(adjustmentCost)) {
       caliperRange.value = caliper.opening.toFixed(1);
       caliperReading.innerHTML = `${caliper.opening.toFixed(1)} <small>MM</small>`;
       return;
@@ -921,7 +929,10 @@
     if (exact) exactMatches++;
     updateScore(exact ? 100 : 50);
     awaitingSort = true;
-    updatePartDisplay(exact ? "EXACT MATCH · +100 · SORT THIS PART" : "WITHIN TOLERANCE · +50 · SORT THIS PART");
+    const fuelRefund = exact ? refundFuel(10) : 0;
+    updatePartDisplay(exact
+      ? `EXACT MATCH · +100 · +${fuelRefund} M FUEL · SORT THIS PART`
+      : "WITHIN TOLERANCE · +50 · SORT THIS PART");
     playTone(exact ? 880 : 740, 0.12);
   }
 
