@@ -8,6 +8,7 @@
   const scoreLabel = document.getElementById("score");
   const speedLabel = document.getElementById("speed");
   const studyLabel = document.getElementById("study-status");
+  const levelLabel = document.getElementById("level-label");
   const caliperRange = document.getElementById("caliper-range");
   const caliperReading = document.getElementById("caliper-reading");
   const partCounter = document.getElementById("part-counter");
@@ -21,12 +22,22 @@
   const increaseJawButton = document.getElementById("jaw-increase");
   const startCard = document.getElementById("start-card");
   const completeCard = document.getElementById("complete-card");
+  const completeKicker = document.getElementById("complete-kicker");
+  const completeHeading = document.getElementById("complete-heading");
+  const completeWord = document.getElementById("complete-word");
   const resultCopy = document.getElementById("result-copy");
+  const progressionNote = document.getElementById("progression-note");
+  const endButtonLabel = document.getElementById("end-button-label");
   const keys = new Set();
   const touch = { left: false, right: false, jump: false };
-  const world = { distance: 0, spores: 0, speed: 0, camera: 0, started: false, complete: false };
+  const world = { level: 1, distance: 0, spores: 0, speed: 0, camera: 0, started: false, complete: false };
   const vehicle = { x: 115, y: 0, vy: 0, angle: 0, wheelSpin: 0, onGround: true };
-  const parts = [
+  const levelThemes = [
+    { name: "NORTHWOOD", sky: ["#101e27", "#1d3938", "#45634b"], far: "#29483f", near: "#315345" },
+    { name: "SPORE CATHEDRAL", sky: ["#20192c", "#40314b", "#725b70"], far: "#40334e", near: "#514365" },
+    { name: "ROOTFALL HOLLOW", sky: ["#241d16", "#493b2b", "#806844"], far: "#493b2a", near: "#5e4b31" }
+  ];
+  const partTemplates = [
     { name: "MYCELIUM HUB", width: 36, tolerance: 0.2 },
     { name: "SPORE HOUSING", width: 42.5, tolerance: 0.4 },
     { name: "ROOT SLEEVE", width: 28.4, tolerance: 0.1 },
@@ -34,6 +45,7 @@
     { name: "GLOW CORE", width: 33.7, tolerance: 0.2 },
     { name: "CAP BEARING", width: 47.6, tolerance: 0.5 }
   ];
+  let parts = createLevelParts(world.level);
   const caliper = { opening: 24, dragging: false, measured: false };
   let width = 0;
   let height = 0;
@@ -50,6 +62,7 @@
   let sortedIncorrect = 0;
   let score = 0;
   let awaitingSort = false;
+  let progressionTimer = null;
   const collected = new Set();
   const decor = [];
 
@@ -62,6 +75,18 @@
     canvas.height = Math.round(height * pixelRatio);
     ctx.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
     buildDecor();
+  }
+
+  function createLevelParts(level) {
+    return partTemplates.map((part) => ({
+      ...part,
+      tolerance: Math.max(0.1, Math.round((part.tolerance - (level - 1) * 0.1) * 10) / 10)
+    }));
+  }
+
+  function updateLevelLabel() {
+    const theme = levelThemes[world.level - 1];
+    levelLabel.textContent = `${theme.name} // LEVEL ${world.level}`;
   }
 
   function terrain(x) {
@@ -82,10 +107,11 @@
   }
 
   function drawBackground() {
+    const theme = levelThemes[world.level - 1];
     const sky = ctx.createLinearGradient(0, 0, 0, height);
-    sky.addColorStop(0, "#101e27");
-    sky.addColorStop(0.52, "#1d3938");
-    sky.addColorStop(1, "#45634b");
+    sky.addColorStop(0, theme.sky[0]);
+    sky.addColorStop(0.52, theme.sky[1]);
+    sky.addColorStop(1, theme.sky[2]);
     ctx.fillStyle = sky;
     ctx.fillRect(0, 0, width, height);
 
@@ -120,8 +146,8 @@
     }
 
     drawHyphae();
-    drawFungalLayer(0.16, height * 0.68, "#29483f", 55, 0.48);
-    drawFungalLayer(0.32, height * 0.76, "#315345", 38, 0.78);
+    drawFungalLayer(0.16, height * 0.68, theme.far, 55, 0.48);
+    drawFungalLayer(0.32, height * 0.76, theme.near, 38, 0.78);
   }
 
   function drawHyphae() {
@@ -617,11 +643,7 @@
     }
 
     if (world.distance >= 500) {
-      world.complete = true;
-      updateStudyStatus();
-      completeCard.hidden = false;
-      resultCopy.textContent = `You traveled ${world.distance} m, gathered ${world.spores} spores, matched ${exactMatches} parts exactly, rejected ${rejectedParts}, sorted ${sortedCorrect}/${sortedCorrect + sortedIncorrect} correctly, and scored ${score} points.`;
-      playTone(520, 0.16);
+      completeLevel();
     }
     distanceLabel.innerHTML = `${String(world.distance).padStart(3, "0")} <small>M</small>`;
     sporesLabel.innerHTML = `${String(world.spores).padStart(2, "0")} <small>✳</small>`;
@@ -643,7 +665,81 @@
     playTone(520, 0.08);
   }
 
+  function completeLevel() {
+    world.complete = true;
+    updateStudyStatus();
+    completeCard.hidden = false;
+    if (world.level < 3) {
+      completeKicker.textContent = `LEVEL ${world.level} COMPLETE`;
+      completeHeading.textContent = `Level ${world.level}`;
+      completeWord.textContent = "cleared.";
+      resultCopy.textContent = `Campaign score: ${score}. ${acceptedParts} of ${parts.length} parts passed. The next grove is ready.`;
+      endButtonLabel.textContent = `START LEVEL ${world.level + 1}`;
+      progressionNote.hidden = false;
+      let seconds = 3;
+      progressionNote.textContent = `LEVEL ${world.level + 1} STARTS IN ${seconds}...`;
+      progressionTimer = window.setInterval(() => {
+        seconds--;
+        if (seconds <= 0) startNextLevel();
+        else progressionNote.textContent = `LEVEL ${world.level + 1} STARTS IN ${seconds}...`;
+      }, 1000);
+    } else {
+      completeKicker.textContent = "EXPEDITION COMPLETE";
+      completeHeading.textContent = "All three levels";
+      completeWord.textContent = "complete.";
+      resultCopy.textContent = `${score} points. ${exactMatches} exact matches in this level, ${rejectedParts} rejected parts, and ${world.spores} spores gathered.`;
+      endButtonLabel.textContent = "REPLAY CAMPAIGN";
+      progressionNote.hidden = true;
+    }
+    playTone(520, 0.16);
+  }
+
+  function startNextLevel() {
+    if (world.level >= 3) return;
+    if (progressionTimer !== null) {
+      window.clearInterval(progressionTimer);
+      progressionTimer = null;
+    }
+    world.level++;
+    world.distance = 0;
+    world.speed = 0;
+    world.camera = 0;
+    world.complete = false;
+    world.started = true;
+    parts = createLevelParts(world.level);
+    partIndex = 0;
+    acceptedParts = 0;
+    rejectedParts = 0;
+    exactMatches = 0;
+    sortedCorrect = 0;
+    sortedIncorrect = 0;
+    awaitingSort = false;
+    vehicle.x = 115;
+    vehicle.y = 0;
+    vehicle.vy = 0;
+    vehicle.angle = 0;
+    vehicle.wheelSpin = 0;
+    vehicle.onGround = true;
+    jumpWasDown = false;
+    collected.clear();
+    buildDecor();
+    completeCard.hidden = true;
+    updateLevelLabel();
+    setCaliperOpening(24);
+    updatePartDisplay();
+  }
+
+  function continueCampaign() {
+    if (world.level < 3) startNextLevel();
+    else restart();
+  }
+
   function restart() {
+    if (progressionTimer !== null) {
+      window.clearInterval(progressionTimer);
+      progressionTimer = null;
+    }
+    world.level = 1;
     world.distance = 0;
     world.spores = 0;
     world.speed = 0;
@@ -651,6 +747,7 @@
     world.complete = false;
     world.started = true;
     partIndex = 0;
+    parts = createLevelParts(world.level);
     acceptedParts = 0;
     rejectedParts = 0;
     exactMatches = 0;
@@ -668,6 +765,8 @@
     setCaliperOpening(24);
     collected.clear();
     completeCard.hidden = true;
+    progressionNote.hidden = true;
+    updateLevelLabel();
     updatePartDisplay();
   }
 
@@ -687,7 +786,7 @@
   }
 
   document.getElementById("start-button").addEventListener("click", begin);
-  document.getElementById("restart-button").addEventListener("click", restart);
+  document.getElementById("restart-button").addEventListener("click", continueCampaign);
   document.getElementById("sound-button").addEventListener("click", (event) => {
     soundOn = !soundOn;
     event.currentTarget.style.color = soundOn ? "#a6c877" : "";
@@ -742,6 +841,7 @@
   });
 
   window.addEventListener("resize", resize);
+  updateLevelLabel();
   resize();
   vehicle.y = terrain(vehicle.x) - 24;
   requestAnimationFrame(frame);

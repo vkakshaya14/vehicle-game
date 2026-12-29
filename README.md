@@ -8,9 +8,11 @@ vanilla JavaScript. No install or build step is needed.
 Open `index.html` in a modern browser. Use the arrow keys or A/D to drive, Space
 or Up to hop, and Down to brake. On touch screens, use the on-screen controls.
 Collect glowing spores, inspect six incoming fungal-machine parts with
-different widths and tolerances, and travel 500 meters to complete the field
-study. Set each part with the interactive caliper: drag the movable jaw, use
-the on-screen `−` / `+` buttons or slider for 0.1 mm adjustments, or use the
+different widths and tolerances, and travel 500 meters to clear each level.
+Progress automatically through three underground groves; tolerances tighten
+as you go, and your score carries forward. Set each part with the interactive
+caliper: drag the movable jaw, use the on-screen `−` / `+` buttons or slider
+for 0.1 mm adjustments, or use the
 `[` and `]` keys. Exact matches earn a larger score bonus than fits that are
 merely within tolerance. Inspect each fit, then sort accepted parts into the
 small (≤35 mm), medium (>35–45 mm), or large (>45 mm) lane for more points.
