@@ -24,6 +24,10 @@
   const decreaseJawButton = document.getElementById("jaw-decrease");
   const increaseJawButton = document.getElementById("jaw-increase");
   const startCard = document.getElementById("start-card");
+  const startButton = document.getElementById("start-button");
+  const resumeButton = document.getElementById("resume-button");
+  const campaignHighScore = document.getElementById("campaign-high-score");
+  const saveProgressStatus = document.getElementById("save-progress-status");
   const completeCard = document.getElementById("complete-card");
   const strandedCard = document.getElementById("stranded-card");
   const completeKicker = document.getElementById("complete-kicker");
@@ -34,6 +38,7 @@
   const victorySummary = document.getElementById("victory-summary");
   const victoryOperator = document.getElementById("victory-operator");
   const victoryScore = document.getElementById("victory-score");
+  const victoryBestScore = document.getElementById("victory-best-score");
   const victoryLevels = document.getElementById("victory-levels");
   const progressionNote = document.getElementById("progression-note");
   const endButtonLabel = document.getElementById("end-button-label");
@@ -129,6 +134,112 @@
   const awakenedDeadEnds = new Set();
   const collected = new Set();
   const decor = [];
+  const saveKey = "mycelium-caliper-progress-v1";
+  let saveUnavailable = false;
+  const savedProgress = loadSavedProgress();
+  if (savedProgress.operatorName) operatorNameInput.value = savedProgress.operatorName;
+
+  function loadSavedProgress() {
+    const emptySave = {
+      version: 1,
+      operatorName: "",
+      highScore: 0,
+      completedLevels: 0,
+      checkpoint: null,
+      lastRun: null
+    };
+    try {
+      const serialized = window.localStorage.getItem(saveKey);
+      if (!serialized) return emptySave;
+      const data = JSON.parse(serialized);
+      if (!data || data.version !== 1 || typeof data.operatorName !== "string" ||
+          !Number.isSafeInteger(data.highScore) || data.highScore < 0 ||
+          !Number.isSafeInteger(data.completedLevels) || data.completedLevels < 0 ||
+          data.completedLevels > levelThemes.length) {
+        throw new Error("Saved campaign data has an invalid format.");
+      }
+      if (data.checkpoint !== null &&
+          (!data.checkpoint || !Number.isSafeInteger(data.checkpoint.level) ||
+            data.checkpoint.level < 1 || data.checkpoint.level > levelThemes.length ||
+            !Number.isSafeInteger(data.checkpoint.score) ||
+            !Number.isSafeInteger(data.checkpoint.spores) || data.checkpoint.spores < 0 ||
+            typeof data.checkpoint.operatorName !== "string")) {
+        throw new Error("Saved campaign checkpoint is invalid.");
+      }
+      if (data.lastRun !== null &&
+          (!data.lastRun || !Number.isSafeInteger(data.lastRun.score) ||
+            !Number.isSafeInteger(data.lastRun.completedLevels) ||
+            !Number.isSafeInteger(data.lastRun.spores) || data.lastRun.spores < 0)) {
+        throw new Error("Saved campaign summary is invalid.");
+      }
+      return {
+        version: 1,
+        operatorName: data.operatorName.slice(0, 24),
+        highScore: data.highScore,
+        completedLevels: data.completedLevels,
+        checkpoint: data.checkpoint,
+        lastRun: data.lastRun
+      };
+    } catch (error) {
+      saveUnavailable = true;
+      console.warn("Could not load local Mycelium Caliper progress.", error);
+      return emptySave;
+    }
+  }
+
+  function currentOperatorName() {
+    return operatorNameInput.value.trim().slice(0, 24) || "Field Operator";
+  }
+
+  function updateSaveOverview() {
+    campaignHighScore.textContent = savedProgress.highScore.toLocaleString("en-US");
+    if (saveUnavailable) {
+      saveProgressStatus.hidden = false;
+      saveProgressStatus.textContent = "LOCAL SAVE UNAVAILABLE";
+      resumeButton.hidden = true;
+      startCard.classList.remove("has-checkpoint");
+      return;
+    }
+    const checkpoint = savedProgress.checkpoint;
+    if (checkpoint) {
+      saveProgressStatus.hidden = false;
+      saveProgressStatus.textContent = `LEVEL ${checkpoint.level} · ${savedProgress.completedLevels}/${levelThemes.length} CLEARED`;
+      resumeButton.hidden = false;
+      resumeButton.textContent = `RESUME LEVEL ${checkpoint.level}`;
+      startCard.classList.add("has-checkpoint");
+    } else if (savedProgress.lastRun) {
+      saveProgressStatus.hidden = false;
+      saveProgressStatus.textContent = `LAST RUN · ${savedProgress.lastRun.completedLevels}/${levelThemes.length} LEVELS`;
+      resumeButton.hidden = true;
+      startCard.classList.remove("has-checkpoint");
+    } else {
+      saveProgressStatus.hidden = true;
+      resumeButton.hidden = true;
+      startCard.classList.remove("has-checkpoint");
+    }
+  }
+
+  function persistProgress() {
+    try {
+      window.localStorage.setItem(saveKey, JSON.stringify(savedProgress));
+      saveUnavailable = false;
+    } catch (error) {
+      saveUnavailable = true;
+      console.warn("Could not save local Mycelium Caliper progress.", error);
+    }
+    updateSaveOverview();
+  }
+
+  function saveCampaignCheckpoint(level, campaignScore, spores) {
+    savedProgress.operatorName = currentOperatorName();
+    savedProgress.checkpoint = {
+      level,
+      score: campaignScore,
+      spores,
+      operatorName: savedProgress.operatorName
+    };
+    persistProgress();
+  }
 
   function resize() {
     const rect = canvas.getBoundingClientRect();
@@ -1322,11 +1433,71 @@
     requestAnimationFrame(frame);
   }
 
-  function begin() {
+  function initializeLevel(level, campaignScore, spores) {
+    if (!Number.isSafeInteger(level) || level < 1 || level > levelThemes.length ||
+        !Number.isSafeInteger(campaignScore) || !Number.isSafeInteger(spores) || spores < 0) {
+      throw new Error("Cannot initialize a level with invalid campaign progress.");
+    }
+    world.level = level;
+    world.distance = 0;
+    world.spores = spores;
+    world.speed = 0;
+    world.camera = 0;
+    world.complete = false;
     world.started = true;
-    startCard.hidden = true;
+    world.stranded = false;
+    world.routeChoicePending = false;
+    world.stationPaused = false;
+    score = campaignScore;
+    levelStartScore = campaignScore;
+    levelStartSpores = spores;
+    fuelCapacity = fuelBudgetByLevel[level - 1];
+    fuelRemaining = fuelCapacity;
+    parts = [];
+    partIndex = 0;
+    routeIndex = 0;
+    activeRoute = null;
+    acceptedParts = 0;
+    rejectedParts = 0;
+    exactMatches = 0;
+    sortedCorrect = 0;
+    sortedIncorrect = 0;
+    awaitingSort = false;
+    vehicle.x = 115;
+    vehicle.y = 0;
+    vehicle.vy = 0;
+    vehicle.angle = 0;
+    vehicle.wheelSpin = 0;
+    vehicle.onGround = true;
+    jumpWasDown = false;
+    collected.clear();
+    resetHazardState();
+    buildDecor();
+    routeButtons.forEach((button) => { button.disabled = false; });
+    completeCard.hidden = true;
+    victorySummary.hidden = true;
+    strandedCard.hidden = true;
+    routeChoice.hidden = true;
+    progressionNote.hidden = true;
+    distanceLabel.innerHTML = "000 <small>M</small>";
+    sporesLabel.innerHTML = `${String(spores).padStart(2, "0")} <small>✳</small>`;
+    speedLabel.textContent = "00";
+    scoreLabel.textContent = campaignScore < 0
+      ? `-${String(Math.abs(campaignScore)).padStart(3, "0")}`
+      : String(campaignScore).padStart(4, "0");
+    updateLevelLabel();
     updateFuelDisplay();
+    setCaliperOpening(level === precisionLevel ? 34.9 : 24);
     updatePartDisplay();
+    saveCampaignCheckpoint(level, campaignScore, spores);
+  }
+
+  function begin(resumeSaved) {
+    const checkpoint = resumeSaved ? savedProgress.checkpoint : null;
+    operatorNameInput.value = currentOperatorName();
+    if (checkpoint) initializeLevel(checkpoint.level, checkpoint.score, checkpoint.spores);
+    else initializeLevel(1, 0, 0);
+    startCard.hidden = true;
     playTone(520, 0.08);
   }
 
@@ -1355,7 +1526,10 @@
     updateWorkflow();
     completeCard.hidden = false;
     victorySummary.hidden = true;
+    completeCard.classList.remove("is-victory");
     if (world.level < levelThemes.length) {
+      savedProgress.completedLevels = Math.max(savedProgress.completedLevels, world.level);
+      saveCampaignCheckpoint(world.level + 1, score, world.spores);
       completeKicker.textContent = `LEVEL ${world.level} COMPLETE`;
       completeHeading.textContent = `Level ${world.level}`;
       completeWord.textContent = "cleared.";
@@ -1370,14 +1544,32 @@
         else progressionNote.textContent = `LEVEL ${world.level + 1} STARTS IN ${seconds}...`;
       }, 1000);
     } else {
+      const operatorName = currentOperatorName();
+      savedProgress.operatorName = operatorName;
+      savedProgress.completedLevels = levelThemes.length;
+      savedProgress.highScore = Math.max(savedProgress.highScore, score);
+      savedProgress.checkpoint = null;
+      savedProgress.lastRun = {
+        score,
+        completedLevels: levelThemes.length,
+        acceptedParts,
+        exactMatches,
+        sortedCorrect,
+        rejectedAttempts: rejectedParts,
+        sortingErrors: sortedIncorrect,
+        spores: world.spores
+      };
+      persistProgress();
       completeKicker.textContent = "FIVE-PART PRECISION TRIAL CLEARED";
       completeHeading.textContent = "Victory!";
       completeWord.textContent = "complete.";
-      resultCopy.textContent = "Five precision parts cleared within the 600 m move limit.";
-      victoryOperator.textContent = operatorNameInput.value.trim().slice(0, 24) || "Field Operator";
+      resultCopy.textContent = `${acceptedParts} parts completed · ${exactMatches} exact · ${sortedCorrect}/${currentJunctionCount()} sorted right · ${rejectedParts} measurement retries · ${sortedIncorrect} sort errors · ${world.spores} spores.`;
+      victoryOperator.textContent = operatorName;
       victoryScore.textContent = score.toLocaleString("en-US");
+      victoryBestScore.textContent = savedProgress.highScore.toLocaleString("en-US");
       victoryLevels.textContent = `${world.level} / ${levelThemes.length}`;
       victorySummary.hidden = false;
+      completeCard.classList.add("is-victory");
       endButtonLabel.textContent = "REPLAY CAMPAIGN";
       progressionNote.hidden = true;
     }
@@ -1390,47 +1582,7 @@
       window.clearInterval(progressionTimer);
       progressionTimer = null;
     }
-    world.level++;
-    world.distance = 0;
-    world.speed = 0;
-    world.camera = 0;
-    world.complete = false;
-    world.started = true;
-    world.stranded = false;
-    fuelCapacity = fuelBudgetByLevel[world.level - 1];
-    fuelRemaining = fuelCapacity;
-    levelStartScore = score;
-    levelStartSpores = world.spores;
-    parts = [];
-    partIndex = 0;
-    routeIndex = 0;
-    activeRoute = null;
-    world.routeChoicePending = false;
-    world.stationPaused = false;
-    acceptedParts = 0;
-    rejectedParts = 0;
-    exactMatches = 0;
-    sortedCorrect = 0;
-    sortedIncorrect = 0;
-    awaitingSort = false;
-    vehicle.x = 115;
-    vehicle.y = 0;
-    vehicle.vy = 0;
-    vehicle.angle = 0;
-    vehicle.wheelSpin = 0;
-    vehicle.onGround = true;
-    jumpWasDown = false;
-    collected.clear();
-    resetHazardState();
-    buildDecor();
-    completeCard.hidden = true;
-    victorySummary.hidden = true;
-    routeChoice.hidden = true;
-    strandedCard.hidden = true;
-    updateLevelLabel();
-    updateFuelDisplay();
-    setCaliperOpening(world.level === precisionLevel ? 34.9 : 24);
-    updatePartDisplay();
+    initializeLevel(world.level + 1, score, world.spores);
   }
 
   function continueCampaign() {
@@ -1443,49 +1595,7 @@
       window.clearInterval(progressionTimer);
       progressionTimer = null;
     }
-    world.level = 1;
-    world.distance = 0;
-    world.spores = 0;
-    world.speed = 0;
-    world.camera = 0;
-    world.complete = false;
-    world.started = true;
-    world.stranded = false;
-    partIndex = 0;
-    parts = [];
-    routeIndex = 0;
-    activeRoute = null;
-    world.routeChoicePending = false;
-    world.stationPaused = false;
-    acceptedParts = 0;
-    rejectedParts = 0;
-    exactMatches = 0;
-    sortedCorrect = 0;
-    sortedIncorrect = 0;
-    score = 0;
-    levelStartScore = 0;
-    levelStartSpores = 0;
-    fuelCapacity = fuelBudgetByLevel[world.level - 1];
-    fuelRemaining = fuelCapacity;
-    awaitingSort = false;
-    vehicle.x = 115;
-    vehicle.y = 0;
-    vehicle.vy = 0;
-    vehicle.angle = 0;
-    vehicle.wheelSpin = 0;
-    vehicle.onGround = true;
-    scoreLabel.textContent = "0000";
-    setCaliperOpening(world.level === precisionLevel ? 34.9 : 24);
-    collected.clear();
-    resetHazardState();
-    completeCard.hidden = true;
-    victorySummary.hidden = true;
-    strandedCard.hidden = true;
-    routeChoice.hidden = true;
-    progressionNote.hidden = true;
-    updateLevelLabel();
-    updateFuelDisplay();
-    updatePartDisplay();
+    initializeLevel(1, 0, 0);
   }
 
   function retryLevel() {
@@ -1493,51 +1603,7 @@
       window.clearInterval(progressionTimer);
       progressionTimer = null;
     }
-    world.distance = 0;
-    world.spores = levelStartSpores;
-    world.speed = 0;
-    world.camera = 0;
-    world.complete = false;
-    world.stranded = false;
-    world.started = true;
-    world.routeChoicePending = false;
-    world.stationPaused = false;
-    parts = [];
-    partIndex = 0;
-    routeIndex = 0;
-    activeRoute = null;
-    acceptedParts = 0;
-    rejectedParts = 0;
-    exactMatches = 0;
-    sortedCorrect = 0;
-    sortedIncorrect = 0;
-    awaitingSort = false;
-    score = levelStartScore;
-    scoreLabel.textContent = score < 0
-      ? `-${String(Math.abs(score)).padStart(3, "0")}`
-      : String(score).padStart(4, "0");
-    distanceLabel.innerHTML = "000 <small>M</small>";
-    speedLabel.textContent = "00";
-    fuelCapacity = fuelBudgetByLevel[world.level - 1];
-    fuelRemaining = fuelCapacity;
-    vehicle.x = 115;
-    vehicle.y = 0;
-    vehicle.vy = 0;
-    vehicle.angle = 0;
-    vehicle.wheelSpin = 0;
-    vehicle.onGround = true;
-    jumpWasDown = false;
-    collected.clear();
-    resetHazardState();
-    completeCard.hidden = true;
-    victorySummary.hidden = true;
-    strandedCard.hidden = true;
-    routeChoice.hidden = true;
-    progressionNote.hidden = true;
-    setCaliperOpening(world.level === precisionLevel ? 34.9 : 24);
-    updateFuelDisplay();
-    updatePartDisplay();
-    sporesLabel.innerHTML = `${String(world.spores).padStart(2, "0")} <small>✳</small>`;
+    initializeLevel(world.level, levelStartScore, levelStartSpores);
   }
 
   function playTone(frequency, duration) {

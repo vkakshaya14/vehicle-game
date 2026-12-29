@@ -55,6 +55,11 @@
             <span>OPERATOR NAME</span>
             <input id="operator-name" type="text" maxlength="24" value="Field Operator" autocomplete="name">
           </label>
+          <div class="campaign-status">
+            <div><span>PERSONAL BEST</span><strong id="campaign-high-score">0</strong></div>
+            <span id="save-progress-status" aria-live="polite" hidden></span>
+          </div>
+          <button id="resume-button" class="start-button resume-button" type="button" hidden>RESUME EXPEDITION <span>↻</span></button>
           <button id="start-button" class="start-button" type="button">START EXPLORING <span>↗</span></button>
           <div class="card-hint">OR PRESS <kbd>ENTER</kbd></div>
         </div>
@@ -87,6 +92,7 @@
           <div class="victory-summary" id="victory-summary" hidden aria-label="Expedition victory summary">
             <div><span>OPERATOR</span><strong id="victory-operator">FIELD OPERATOR</strong></div>
             <div><span>FINAL SCORE</span><strong id="victory-score">0</strong></div>
+            <div><span>PERSONAL BEST</span><strong id="victory-best-score">0</strong></div>
             <div><span>LEVELS CLEARED</span><strong id="victory-levels">0 / 5</strong></div>
           </div>
           <span class="progression-note" id="progression-note" aria-live="polite" hidden></span>
