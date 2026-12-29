@@ -28,24 +28,40 @@
   const resultCopy = document.getElementById("result-copy");
   const progressionNote = document.getElementById("progression-note");
   const endButtonLabel = document.getElementById("end-button-label");
+  const routeChoice = document.getElementById("route-choice");
+  const routeChoiceTitle = document.getElementById("route-choice-title");
+  const routeButtons = Array.from(document.querySelectorAll("[data-route]"));
+  const upperStationName = document.getElementById("upper-station-name");
+  const upperStationSpec = document.getElementById("upper-station-spec");
+  const lowerStationName = document.getElementById("lower-station-name");
+  const lowerStationSpec = document.getElementById("lower-station-spec");
   const keys = new Set();
   const touch = { left: false, right: false, jump: false };
-  const world = { level: 1, distance: 0, spores: 0, speed: 0, camera: 0, started: false, complete: false };
+  const world = { level: 1, distance: 0, spores: 0, speed: 0, camera: 0, started: false, complete: false, routeChoicePending: false, stationPaused: false };
   const vehicle = { x: 115, y: 0, vy: 0, angle: 0, wheelSpin: 0, onGround: true };
   const levelThemes = [
     { name: "NORTHWOOD", sky: ["#101e27", "#1d3938", "#45634b"], far: "#29483f", near: "#315345" },
     { name: "SPORE CATHEDRAL", sky: ["#20192c", "#40314b", "#725b70"], far: "#40334e", near: "#514365" },
     { name: "ROOTFALL HOLLOW", sky: ["#241d16", "#493b2b", "#806844"], far: "#493b2a", near: "#5e4b31" }
   ];
-  const partTemplates = [
-    { name: "MYCELIUM HUB", width: 36, tolerance: 0.2 },
-    { name: "SPORE HOUSING", width: 42.5, tolerance: 0.4 },
-    { name: "ROOT SLEEVE", width: 28.4, tolerance: 0.1 },
-    { name: "GILL SPACER", width: 51.2, tolerance: 0.3 },
-    { name: "GLOW CORE", width: 33.7, tolerance: 0.2 },
-    { name: "CAP BEARING", width: 47.6, tolerance: 0.5 }
+  const routeJunctions = [
+    {
+      x: 850, stationX: 990, mergeX: 1190,
+      upper: { name: "GILL MEASUREMENT", width: 32.4, tolerance: 0.3 },
+      lower: { name: "ROOT GAUGE", width: 47.6, tolerance: 0.4 }
+    },
+    {
+      x: 2200, stationX: 2340, mergeX: 2540,
+      upper: { name: "SPORE CALIPER", width: 41.2, tolerance: 0.3 },
+      lower: { name: "CAP BEARING", width: 28.4, tolerance: 0.2 }
+    },
+    {
+      x: 3550, stationX: 3690, mergeX: 3890,
+      upper: { name: "GLOW CORE", width: 55.1, tolerance: 0.4 },
+      lower: { name: "MYCELIUM HUB", width: 36.7, tolerance: 0.2 }
+    }
   ];
-  let parts = createLevelParts(world.level);
+  let parts = [];
   const caliper = { opening: 24, dragging: false, measured: false };
   let width = 0;
   let height = 0;
@@ -55,6 +71,8 @@
   let audioContext = null;
   let soundOn = false;
   let partIndex = 0;
+  let routeIndex = 0;
+  let activeRoute = null;
   let acceptedParts = 0;
   let rejectedParts = 0;
   let exactMatches = 0;
@@ -77,11 +95,11 @@
     buildDecor();
   }
 
-  function createLevelParts(level) {
-    return partTemplates.map((part) => ({
+  function createStationPart(part, level) {
+    return {
       ...part,
       tolerance: Math.max(0.1, Math.round((part.tolerance - (level - 1) * 0.1) * 10) / 10)
-    }));
+    };
   }
 
   function updateLevelLabel() {
@@ -249,6 +267,16 @@
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
 
+    const tracePath = (pointAt, startWorld, endWorld) => {
+      ctx.beginPath();
+      for (let worldX = startWorld; worldX <= endWorld; worldX += 8) {
+        const screenX = worldX - world.camera;
+        const screenY = pointAt(worldX);
+        if (worldX === startWorld) ctx.moveTo(screenX, screenY);
+        else ctx.lineTo(screenX, screenY);
+      }
+      ctx.lineTo(endWorld - world.camera, pointAt(endWorld));
+    };
     const traceMainPath = () => {
       ctx.beginPath();
       for (let x = 0; x <= width + 6; x += 6) {
@@ -274,67 +302,84 @@
     ctx.shadowBlur = 0;
     ctx.stroke();
 
-    const firstJunction = Math.floor((world.camera - 400) / 520);
-    const lastJunction = Math.ceil((world.camera + width) / 520);
-    for (let junction = firstJunction; junction <= lastJunction; junction++) {
-      const startWorld = junction * 520 + 180;
-      const endWorld = startWorld + 210;
-      const startX = startWorld - world.camera;
-      const endX = endWorld - world.camera;
-      const startY = terrain(startWorld) - 2;
-      const endY = terrain(endWorld) - 2;
-      const lift = 48 + Math.abs(junction % 3) * 13;
-      const traceBranch = (fromX, fromY, toX, toY, rise) => {
-        ctx.beginPath();
-        ctx.moveTo(fromX, fromY);
-        ctx.bezierCurveTo(fromX + 48, fromY - rise, toX - 48, toY - rise, toX, toY);
-      };
-
-      traceBranch(startX, startY, endX, endY, lift);
-      ctx.strokeStyle = "rgba(102, 207, 139, .3)";
-      ctx.lineWidth = 8;
-      ctx.shadowColor = "#77e8aa";
-      ctx.shadowBlur = 12;
-      ctx.stroke();
-      traceBranch(startX, startY, endX, endY, lift);
-      ctx.strokeStyle = "rgba(172, 227, 153, .78)";
-      ctx.lineWidth = 2.5;
-      ctx.shadowBlur = 4;
-      ctx.stroke();
-      traceBranch(startX, startY, endX, endY, lift);
-      ctx.strokeStyle = "rgba(225, 242, 177, .85)";
-      ctx.lineWidth = 0.8;
-      ctx.shadowBlur = 0;
-      ctx.stroke();
-
-      if (junction % 2 === 0) {
-        const bridgeStart = startWorld + 62;
-        const bridgeEnd = endWorld + 92;
-        const bridgeStartX = bridgeStart - world.camera;
-        const bridgeEndX = bridgeEnd - world.camera;
-        traceBranch(bridgeStartX, terrain(bridgeStart) - 2, bridgeEndX, terrain(bridgeEnd) - 2, 27);
-        ctx.strokeStyle = "rgba(137, 213, 153, .55)";
-        ctx.lineWidth = 1.5;
+    routeJunctions.forEach((junction, junctionIndex) => {
+      if (junction.mergeX < world.camera - 20 || junction.x > world.camera + width + 20) return;
+      ["upper", "lower"].forEach((side) => {
+        const color = side === "upper" ? "#a8ebba" : "#e1c684";
+        const traceBranch = () => tracePath(
+          (worldX) => branchSurfaceY(junction, side, worldX) - 2,
+          junction.x,
+          junction.mergeX
+        );
+        traceBranch();
+        ctx.strokeStyle = side === "upper" ? "rgba(131, 224, 169, .28)" : "rgba(225, 191, 121, .26)";
+        ctx.lineWidth = 8;
+        ctx.shadowColor = color;
+        ctx.shadowBlur = 11;
         ctx.stroke();
-      }
+        traceBranch();
+        ctx.strokeStyle = color;
+        ctx.lineWidth = activeRoute && activeRoute.junctionIndex === junctionIndex && activeRoute.side === side ? 3 : 1.8;
+        ctx.shadowBlur = 4;
+        ctx.stroke();
 
-      for (const point of [{ x: startX, y: startY }, { x: endX, y: endY }]) {
-        if (point.x < -10 || point.x > width + 10) continue;
+        const stationX = junction.stationX - world.camera;
+        const stationY = branchSurfaceY(junction, side, junction.stationX);
+        if (stationX >= -35 && stationX <= width + 35) {
+          ctx.fillStyle = "rgba(21, 34, 29, .92)";
+          ctx.strokeStyle = color;
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.roundRect(stationX - 22, stationY - 31, 44, 17, 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = color;
+          ctx.font = "6px monospace";
+          ctx.textAlign = "center";
+          ctx.fillText(side === "upper" ? "UPPER" : "LOWER", stationX, stationY - 20);
+          ctx.beginPath();
+          ctx.moveTo(stationX, stationY - 14);
+          ctx.lineTo(stationX, stationY - 4);
+          ctx.stroke();
+        }
+      });
+
+      const startX = junction.x - world.camera;
+      const mergeX = junction.mergeX - world.camera;
+      for (const x of [startX, mergeX]) {
+        if (x < -10 || x > width + 10) continue;
         ctx.beginPath();
         ctx.fillStyle = "#d7edaa";
         ctx.shadowColor = "#a8f3ab";
         ctx.shadowBlur = 12;
-        ctx.arc(point.x, point.y, 2.5, 0, Math.PI * 2);
+        ctx.arc(x, terrain(x + world.camera) - 2, 2.5, 0, Math.PI * 2);
         ctx.fill();
       }
-    }
+    });
 
     ctx.restore();
   }
 
+  function branchSurfaceY(junction, side, worldX) {
+    const progress = (worldX - junction.x) / (junction.mergeX - junction.x);
+    if (progress <= 0 || progress >= 1) return terrain(worldX);
+    const blend = progress < 0.22 ? progress / 0.22 : progress > 0.78 ? (1 - progress) / 0.22 : 1;
+    const eased = blend * blend * (3 - 2 * blend);
+    const lift = side === "upper" ? 70 : 38;
+    return terrain(worldX) - lift * eased;
+  }
+
+  function travelSurface(worldX) {
+    if (activeRoute) {
+      const junction = routeJunctions[activeRoute.junctionIndex];
+      return branchSurfaceY(junction, activeRoute.side, worldX);
+    }
+    return terrain(worldX);
+  }
+
   function sporePosition(index) {
     const x = 420 + index * 310;
-    return { x, y: terrain(x) - 48 - Math.sin(index * 3.2) * 12 };
+    return { x, y: travelSurface(x) - 48 - Math.sin(index * 3.2) * 12 };
   }
 
   function drawSpores() {
@@ -364,7 +409,7 @@
 
   function drawVehicle() {
     const screenX = vehicle.x - world.camera;
-    const surface = terrain(vehicle.x);
+    const surface = travelSurface(vehicle.x);
     const groundedY = surface - 3;
     const carY = vehicle.y || groundedY;
     ctx.save();
@@ -564,26 +609,39 @@
   function updateStudyStatus() {
     studyLabel.textContent = !world.started
       ? "READY"
-      : partIndex < parts.length
-        ? `${String(partIndex + (awaitingSort ? 1 : 0)).padStart(2, "0")}/${parts.length}`
-        : `PASS ${acceptedParts}/${parts.length}`;
+      : `${String(routeIndex + (world.routeChoicePending || activeRoute ? 1 : 0)).padStart(2, "0")}/${routeJunctions.length}`;
   }
 
   function updatePartDisplay(message) {
     const part = currentPart();
     if (part) {
-      partCounter.textContent = `INCOMING PART ${String(partIndex + 1).padStart(2, "0")} / ${String(parts.length).padStart(2, "0")}`;
+      partCounter.textContent = `STATION ${String(partIndex + 1).padStart(2, "0")} / ${String(routeJunctions.length).padStart(2, "0")}`;
       partName.textContent = part.name;
       partDimension.textContent = `${part.width.toFixed(1)} ± ${part.tolerance.toFixed(1)} MM`;
       caliper.measured = isWithinTolerance(part);
       inspectFeedback.textContent = message || (isExactMatch(part)
         ? "EXACT MATCH · READY TO INSPECT"
         : caliper.measured ? "WITHIN TOLERANCE · READY TO INSPECT" : "ADJUST JAWS TO TARGET");
+    } else if (world.routeChoicePending) {
+      partCounter.textContent = `JUNCTION ${String(routeIndex + 1).padStart(2, "0")} / ${String(routeJunctions.length).padStart(2, "0")}`;
+      partName.textContent = "CHOOSE A BRANCH";
+      partDimension.textContent = "TWO STATIONS AHEAD";
+      inspectFeedback.textContent = message || "SELECT A ROUTE TO CONTINUE";
+    } else if (activeRoute) {
+      partCounter.textContent = `JUNCTION ${String(routeIndex + 1).padStart(2, "0")} / ${String(routeJunctions.length).padStart(2, "0")}`;
+      partName.textContent = `${activeRoute.side.toUpperCase()} ROUTE`;
+      partDimension.textContent = activeRoute.station.name;
+      inspectFeedback.textContent = message || (world.stationPaused ? "STATION READY" : "DRIVE TO MEASUREMENT STATION");
+    } else if (routeIndex < routeJunctions.length) {
+      partCounter.textContent = `JUNCTION ${String(routeIndex + 1).padStart(2, "0")} / ${String(routeJunctions.length).padStart(2, "0")}`;
+      partName.textContent = "BRANCH STATIONS AHEAD";
+      partDimension.textContent = "DRIVE TO THE NEXT FORK";
+      inspectFeedback.textContent = message || "FOLLOW THE GLOWING TRAIL";
     } else {
-      partCounter.textContent = "INSPECTION COMPLETE";
-      partName.textContent = `${acceptedParts} / ${parts.length} PASSED`;
-      partDimension.textContent = "NO PARTS REMAINING";
-      inspectFeedback.textContent = message || "INCOMING QUEUE COMPLETE";
+      partCounter.textContent = "ALL STATIONS COMPLETE";
+      partName.textContent = `${acceptedParts} / ${routeJunctions.length} PASSED`;
+      partDimension.textContent = "ROUTE NETWORK CLEARED";
+      inspectFeedback.textContent = message || "FOLLOW THE MAIN HYPHAE";
     }
     inspectButton.disabled = !world.started || !part || awaitingSort;
     decreaseJawButton.disabled = awaitingSort || !part;
@@ -594,7 +652,11 @@
     });
     sortPrompt.textContent = message || (awaitingSort
       ? "CHOOSE A SIZE LANE FOR THIS PART"
-      : part ? "MEASURE, INSPECT, THEN SORT BY WIDTH" : `QUEUE COMPLETE · ${sortedCorrect}/${parts.length} SORTED RIGHT`);
+      : part ? "MEASURE, INSPECT, THEN SORT BY WIDTH"
+        : world.routeChoicePending ? "CHOOSE AN UPPER OR LOWER STATION"
+          : activeRoute ? `FOLLOW THE ${activeRoute.side.toUpperCase()} ROUTE`
+            : routeIndex < routeJunctions.length ? "DRIVE TO THE NEXT JUNCTION"
+              : `ROUTE COMPLETE · ${sortedCorrect}/${routeJunctions.length} SORTED RIGHT`);
     updateStudyStatus();
   }
 
@@ -619,8 +681,9 @@
       updateScore(-25);
       partIndex++;
       awaitingSort = false;
+      resumeFromStation();
       updatePartDisplay();
-      sortPrompt.textContent = currentPart() ? "OUT OF TOLERANCE · REJECTED -25" : `QUEUE COMPLETE · ${sortedCorrect}/${parts.length} SORTED RIGHT`;
+      sortPrompt.textContent = currentPart() ? "OUT OF TOLERANCE · REJECTED -25" : "OUT OF TOLERANCE · REJECTED -25";
       playTone(190, 0.18);
       return;
     }
@@ -643,10 +706,11 @@
     updateScore(correct ? 50 : -25);
     awaitingSort = false;
     partIndex++;
+    resumeFromStation();
     updatePartDisplay();
-    sortPrompt.textContent = partIndex < parts.length
+    sortPrompt.textContent = routeIndex < routeJunctions.length
       ? `${correct ? "CORRECT LANE · +50" : "WRONG LANE · -25"}`
-      : `ALL SORTED · ${sortedCorrect}/${parts.length} RIGHT`;
+      : `ALL SORTED · ${sortedCorrect}/${routeJunctions.length} RIGHT`;
     playTone(correct ? 660 : 190, correct ? 0.1 : 0.18);
   }
 

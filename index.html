@@ -43,6 +43,23 @@
           <button id="start-button" class="start-button" type="button">START EXPLORING <span>↗</span></button>
           <div class="card-hint">OR PRESS <kbd>ENTER</kbd></div>
         </div>
+        <div class="route-choice" id="route-choice" hidden aria-live="polite">
+          <span class="card-kicker" id="route-choice-title">BRANCH JUNCTION 01 / 03</span>
+          <strong>Choose a measurement station</strong>
+          <div class="route-options">
+            <button type="button" data-route="upper">
+              <span>↑ UPPER ROUTE</span>
+              <small id="upper-station-name">GILL STATION</small>
+              <small id="upper-station-spec">32.4 ± 0.3 MM</small>
+            </button>
+            <button type="button" data-route="lower">
+              <span>↓ LOWER ROUTE</span>
+              <small id="lower-station-name">ROOT STATION</small>
+              <small id="lower-station-spec">47.6 ± 0.4 MM</small>
+            </button>
+          </div>
+          <div class="card-hint">OR PRESS <kbd>↑</kbd> / <kbd>↓</kbd></div>
+        </div>
         <div class="complete-card" id="complete-card" hidden>
           <span class="card-kicker" id="complete-kicker">LEVEL 1 COMPLETE</span>
           <h2><span id="complete-heading">Level 1</span><br><em id="complete-word">cleared.</em></h2>
