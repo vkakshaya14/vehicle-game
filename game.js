@@ -486,9 +486,15 @@
     const scaleWidth = scaleEnd - scaleStart;
     const span = caliperSpan(caliper.opening, scaleWidth);
     const movableJaw = scaleStart + span;
-    const specimenSpan = caliperSpan(part ? part.width : caliper.opening, scaleWidth);
+    const specimenSpan = part ? caliperSpan(part.width, scaleWidth) : 0;
     const exactMatch = part !== null && isExactMatch(part);
     const isAligned = part !== null && isWithinTolerance(part);
+    const measurementStatus = exactMatch ? "EXACT MATCH" : isAligned ? "IN TOLERANCE"
+      : part ? "OUT OF SPEC" : world.routeChoicePending ? "CHOOSE ROUTE"
+        : activeRoute ? "STATION AHEAD" : routeIndex < routeJunctions.length ? "NEXT JUNCTION" : "ROUTES CLEARED";
+    const stationLabel = part ? `${part.name} ±${part.tolerance.toFixed(1)} MM`
+      : activeRoute ? activeRoute.station.name : world.routeChoicePending ? "CHOOSE UPPER OR LOWER"
+        : routeIndex < routeJunctions.length ? `JUNCTION ${routeIndex + 1} / ${routeJunctions.length}` : "ROUTE NETWORK CLEARED";
 
     ctx.save();
     ctx.fillStyle = "rgba(18, 31, 29, .91)";
@@ -509,7 +515,7 @@
     ctx.fillStyle = exactMatch ? "#e8d99a" : isAligned ? "#c9e89d" : "#84958a";
     ctx.font = "7px monospace";
     ctx.textAlign = "right";
-    ctx.fillText(exactMatch ? "EXACT MATCH" : isAligned ? "IN TOLERANCE" : part ? "OUT OF SPEC" : "QUEUE DONE", x + panelWidth - 11, y + 35);
+    ctx.fillText(measurementStatus, x + panelWidth - 11, y + 35);
 
     ctx.strokeStyle = "rgba(204, 220, 189, .62)";
     ctx.lineWidth = 1;
@@ -543,18 +549,20 @@
     ctx.lineTo(movableJaw - 5, y + 61);
     ctx.stroke();
 
-    const capCenter = scaleStart + specimenSpan / 2;
-    ctx.fillStyle = exactMatch ? "#e8d99a" : isAligned ? "#a9cf86" : "#b9c998";
-    ctx.beginPath();
-    ctx.ellipse(capCenter, y + 56, specimenSpan / 2, 5, 0, Math.PI, 0);
-    ctx.fill();
-    ctx.fillStyle = "#e5d9af";
-    ctx.fillRect(capCenter - 1, y + 56, 2, 4);
+    if (part) {
+      const capCenter = scaleStart + specimenSpan / 2;
+      ctx.fillStyle = exactMatch ? "#e8d99a" : isAligned ? "#a9cf86" : "#b9c998";
+      ctx.beginPath();
+      ctx.ellipse(capCenter, y + 56, specimenSpan / 2, 5, 0, Math.PI, 0);
+      ctx.fill();
+      ctx.fillStyle = "#e5d9af";
+      ctx.fillRect(capCenter - 1, y + 56, 2, 4);
+    }
 
     ctx.fillStyle = isAligned ? "#c9e89d" : "#89978c";
     ctx.font = "7px monospace";
     ctx.textAlign = "left";
-    ctx.fillText(part ? `${part.name} ±${part.tolerance.toFixed(1)} MM` : `${acceptedParts} / ${parts.length} PARTS PASSED`, x + 12, y + 93);
+    ctx.fillText(stationLabel, x + 12, y + 93);
 
     ctx.fillStyle = "#d7e5c8";
     ctx.beginPath();
@@ -584,6 +592,51 @@
 
   function currentPart() {
     return parts[partIndex] || null;
+  }
+
+  function showRouteChoice() {
+    const junction = routeJunctions[routeIndex];
+    if (!junction) return;
+    world.routeChoicePending = true;
+    world.speed = 0;
+    vehicle.x = junction.x;
+    vehicle.y = terrain(vehicle.x) - 3;
+    vehicle.vy = 0;
+    vehicle.onGround = true;
+    world.camera = Math.max(0, vehicle.x - width * 0.31);
+    routeChoiceTitle.textContent = `BRANCH JUNCTION ${String(routeIndex + 1).padStart(2, "0")} / ${String(routeJunctions.length).padStart(2, "0")}`;
+    const upper = createStationPart(junction.upper, world.level);
+    const lower = createStationPart(junction.lower, world.level);
+    upperStationName.textContent = upper.name;
+    upperStationSpec.textContent = `${upper.width.toFixed(1)} ± ${upper.tolerance.toFixed(1)} MM`;
+    lowerStationName.textContent = lower.name;
+    lowerStationSpec.textContent = `${lower.width.toFixed(1)} ± ${lower.tolerance.toFixed(1)} MM`;
+    routeChoice.hidden = false;
+    updatePartDisplay();
+  }
+
+  function chooseRoute(side) {
+    if (!world.routeChoicePending) return;
+    const junction = routeJunctions[routeIndex];
+    if (!junction || !junction[side]) return;
+    activeRoute = {
+      junctionIndex: routeIndex,
+      side,
+      station: createStationPart(junction[side], world.level),
+      stationComplete: false
+    };
+    world.routeChoicePending = false;
+    routeChoice.hidden = true;
+    world.speed = 85;
+    updatePartDisplay(`${side.toUpperCase()} ROUTE SELECTED · STATION AHEAD`);
+    playTone(side === "upper" ? 580 : 420, 0.12);
+  }
+
+  function resumeFromStation() {
+    if (!world.stationPaused) return;
+    world.stationPaused = false;
+    if (activeRoute) activeRoute.stationComplete = true;
+    world.speed = Math.max(world.speed, 65);
   }
 
   function isWithinTolerance(part) {
@@ -631,7 +684,7 @@
       partCounter.textContent = `JUNCTION ${String(routeIndex + 1).padStart(2, "0")} / ${String(routeJunctions.length).padStart(2, "0")}`;
       partName.textContent = `${activeRoute.side.toUpperCase()} ROUTE`;
       partDimension.textContent = activeRoute.station.name;
-      inspectFeedback.textContent = message || (world.stationPaused ? "STATION READY" : "DRIVE TO MEASUREMENT STATION");
+      inspectFeedback.textContent = message || (world.stationPaused ? "STATION READY" : activeRoute.stationComplete ? "REJOINING MAIN HYPHAE" : "DRIVE TO MEASUREMENT STATION");
     } else if (routeIndex < routeJunctions.length) {
       partCounter.textContent = `JUNCTION ${String(routeIndex + 1).padStart(2, "0")} / ${String(routeJunctions.length).padStart(2, "0")}`;
       partName.textContent = "BRANCH STATIONS AHEAD";
@@ -715,7 +768,7 @@
   }
 
   function updateCaliperFromPointer(event) {
-    if (awaitingSort) return false;
+    if (awaitingSort || !currentPart()) return false;
     const rect = canvas.getBoundingClientRect();
     const pointerX = event.clientX - rect.left;
     const pointerY = event.clientY - rect.top;
@@ -745,7 +798,7 @@
   }
 
   function update(dt) {
-    if (!world.started || world.complete) return;
+    if (!world.started || world.complete || world.routeChoicePending || world.stationPaused) return;
     const goRight = keys.has("ArrowRight") || keys.has("d") || keys.has("D") || touch.right;
     const goLeft = keys.has("ArrowLeft") || keys.has("a") || keys.has("A") || touch.left;
     const brake = keys.has("ArrowDown") || keys.has("s") || keys.has("S");
@@ -759,7 +812,7 @@
     if (brake) world.speed *= Math.pow(0.76, dt * 60);
     world.speed = Math.max(-55, Math.min(190, world.speed));
 
-    const groundY = terrain(vehicle.x) - 3;
+    const groundY = travelSurface(vehicle.x) - 3;
     if (vehicle.onGround && jumpPressed && world.speed > 4) {
       vehicle.vy = -210;
       vehicle.onGround = false;
@@ -777,10 +830,43 @@
       vehicle.y = groundY;
     }
 
-    const nextX = Math.max(100, vehicle.x + world.speed * dt);
-    vehicle.angle += ((terrain(nextX + 13) - terrain(nextX - 13)) / 26 - vehicle.angle) * Math.min(1, dt * 6);
+    let nextX = Math.max(100, vehicle.x + world.speed * dt);
+    const nextJunction = routeJunctions[routeIndex];
+    if (!activeRoute && nextJunction && nextX >= nextJunction.x) {
+      showRouteChoice();
+      distanceLabel.innerHTML = `${String(Math.floor((vehicle.x - 100) / 10)).padStart(3, "0")} <small>M</small>`;
+      speedLabel.textContent = "00";
+      return;
+    }
+    if (activeRoute && nextX >= routeJunctions[activeRoute.junctionIndex].mergeX) {
+      nextX = routeJunctions[activeRoute.junctionIndex].mergeX;
+    }
+    const slopeAngle = (travelSurface(nextX + 13) - travelSurface(nextX - 13)) / 26;
+    const steering = goLeft === goRight ? 0 : goLeft ? -1 : 1;
+    const targetAngle = slopeAngle + (!vehicle.onGround ? steering * 0.45 : 0);
+    vehicle.angle += (targetAngle - vehicle.angle) * Math.min(1, dt * 6);
     vehicle.x = nextX;
     vehicle.wheelSpin += world.speed * dt * 0.08;
+    world.camera = Math.max(0, vehicle.x - width * 0.31);
+    world.distance = Math.max(0, Math.floor((vehicle.x - 100) / 10));
+
+    if (activeRoute && !world.stationPaused) {
+      const junction = routeJunctions[activeRoute.junctionIndex];
+      if (!activeRoute.stationComplete && vehicle.x >= junction.stationX) {
+        vehicle.x = junction.stationX;
+        vehicle.y = travelSurface(vehicle.x) - 3;
+        vehicle.vy = 0;
+        vehicle.onGround = true;
+        world.speed = 0;
+        world.stationPaused = true;
+        parts.push(activeRoute.station);
+        updatePartDisplay();
+      } else if (activeRoute.stationComplete && vehicle.x >= junction.mergeX) {
+        activeRoute = null;
+        routeIndex++;
+        updatePartDisplay();
+      }
+    }
     world.camera = Math.max(0, vehicle.x - width * 0.31);
     world.distance = Math.max(0, Math.floor((vehicle.x - 100) / 10));
 
@@ -859,8 +945,12 @@
     world.camera = 0;
     world.complete = false;
     world.started = true;
-    parts = createLevelParts(world.level);
+    parts = [];
     partIndex = 0;
+    routeIndex = 0;
+    activeRoute = null;
+    world.routeChoicePending = false;
+    world.stationPaused = false;
     acceptedParts = 0;
     rejectedParts = 0;
     exactMatches = 0;
@@ -877,6 +967,7 @@
     collected.clear();
     buildDecor();
     completeCard.hidden = true;
+    routeChoice.hidden = true;
     updateLevelLabel();
     setCaliperOpening(24);
     updatePartDisplay();
@@ -900,7 +991,11 @@
     world.complete = false;
     world.started = true;
     partIndex = 0;
-    parts = createLevelParts(world.level);
+    parts = [];
+    routeIndex = 0;
+    activeRoute = null;
+    world.routeChoicePending = false;
+    world.stationPaused = false;
     acceptedParts = 0;
     rejectedParts = 0;
     exactMatches = 0;
@@ -918,6 +1013,7 @@
     setCaliperOpening(24);
     collected.clear();
     completeCard.hidden = true;
+    routeChoice.hidden = true;
     progressionNote.hidden = true;
     updateLevelLabel();
     updatePartDisplay();
@@ -949,6 +1045,9 @@
   document.getElementById("jaw-decrease").addEventListener("click", () => setCaliperOpening(caliper.opening - 0.1));
   document.getElementById("jaw-increase").addEventListener("click", () => setCaliperOpening(caliper.opening + 0.1));
   inspectButton.addEventListener("click", inspectPart);
+  routeButtons.forEach((button) => {
+    button.addEventListener("click", () => chooseRoute(button.dataset.route));
+  });
   sortButtons.forEach((button) => {
     button.addEventListener("click", () => sortPart(button.dataset.bin));
   });
@@ -956,13 +1055,19 @@
 
   window.addEventListener("keydown", (event) => {
     if (event.target === caliperRange) return;
+    if (world.routeChoicePending && !event.repeat &&
+        ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(event.key)) {
+      event.preventDefault();
+      chooseRoute(["ArrowUp", "ArrowLeft"].includes(event.key) ? "upper" : "lower");
+      return;
+    }
     if (["ArrowLeft", "ArrowRight", "ArrowDown", "ArrowUp", " "].includes(event.key)) event.preventDefault();
     keys.add(event.key);
     if (event.key === "Enter" && !world.started) begin();
   });
   window.addEventListener("keyup", (event) => keys.delete(event.key));
   window.addEventListener("keydown", (event) => {
-    if (event.repeat || !world.started || awaitingSort) return;
+    if (event.repeat || !world.started || awaitingSort || !currentPart()) return;
     if (event.key === "[") setCaliperOpening(caliper.opening - 0.1);
     if (event.key === "]") setCaliperOpening(caliper.opening + 0.1);
   });
@@ -994,6 +1099,7 @@
   });
 
   window.addEventListener("resize", resize);
+  updatePartDisplay();
   updateLevelLabel();
   resize();
   vehicle.y = terrain(vehicle.x) - 3;

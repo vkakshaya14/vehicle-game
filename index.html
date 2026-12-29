@@ -48,17 +48,17 @@
           <strong>Choose a measurement station</strong>
           <div class="route-options">
             <button type="button" data-route="upper">
-              <span>↑ UPPER ROUTE</span>
+              <span>← / ↑ UPPER ROUTE</span>
               <small id="upper-station-name">GILL STATION</small>
               <small id="upper-station-spec">32.4 ± 0.3 MM</small>
             </button>
             <button type="button" data-route="lower">
-              <span>↓ LOWER ROUTE</span>
+              <span>→ / ↓ LOWER ROUTE</span>
               <small id="lower-station-name">ROOT STATION</small>
               <small id="lower-station-spec">47.6 ± 0.4 MM</small>
             </button>
           </div>
-          <div class="card-hint">OR PRESS <kbd>↑</kbd> / <kbd>↓</kbd></div>
+          <div class="card-hint">STEER WITH <kbd>←</kbd><kbd>↑</kbd> / <kbd>→</kbd><kbd>↓</kbd></div>
         </div>
         <div class="complete-card" id="complete-card" hidden>
           <span class="card-kicker" id="complete-kicker">LEVEL 1 COMPLETE</span>
@@ -73,8 +73,8 @@
 
       <div class="caliper-toolbar" aria-label="Manual caliper adjustment">
         <div class="caliper-toolbar-label">
-          <span id="part-counter">INCOMING PART 01 / 06</span>
-          <strong id="part-name">MYCELIUM HUB</strong>
+          <span id="part-counter">JUNCTION 01 / 03</span>
+          <strong id="part-name">BRANCH STATIONS AHEAD</strong>
         </div>
         <button id="jaw-decrease" class="jaw-step" type="button" aria-label="Decrease jaw opening by 0.1 millimeter">−</button>
         <input id="caliper-range" type="range" min="10" max="70" step="0.1" value="24" aria-label="Caliper jaw opening in millimeters">
@@ -82,8 +82,8 @@
         <output id="caliper-reading" for="caliper-range">24.0 <small>MM</small></output>
         <div class="part-spec">
           <span>PART WIDTH ± TOLERANCE</span>
-          <strong id="part-dimension">36.0 ± 0.2 MM</strong>
-          <span id="inspect-feedback" aria-live="polite">ADJUST JAWS TO TARGET</span>
+          <strong id="part-dimension">DRIVE TO THE NEXT FORK</strong>
+          <span id="inspect-feedback" aria-live="polite">FOLLOW THE GLOWING TRAIL</span>
         </div>
         <button id="inspect-part" class="inspect-button" type="button" disabled>INSPECT PART <span>↗</span></button>
       </div>
@@ -91,7 +91,7 @@
       <div class="sorting-toolbar" aria-label="Part sorting lanes">
         <div class="sorting-heading">
           <span>SORTING LANES</span>
-          <strong id="sort-prompt">INSPECT A PART TO UNLOCK SORTING</strong>
+          <strong id="sort-prompt">DRIVE TO THE NEXT JUNCTION</strong>
         </div>
         <button class="sort-lane" type="button" data-bin="small" disabled>
           SMALL <small>≤ 35 MM</small>
@@ -107,7 +107,7 @@
       <footer class="game-footer">
         <div class="controls-legend">
           <span class="legend-label">CONTROLS</span>
-          <span class="key-group"><kbd>←</kbd><kbd>→</kbd> <b>DRIVE</b></span>
+          <span class="key-group"><kbd>←</kbd><kbd>→</kbd> <b>DRIVE / STEER</b></span>
           <span class="key-group"><kbd>SPACE</kbd> <b>HOP</b></span>
           <span class="key-group"><kbd>↓</kbd> <b>BRAKE</b></span>
           <span class="key-group"><kbd>[</kbd><kbd>]</kbd> <b>CALIPER</b></span>
