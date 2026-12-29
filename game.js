@@ -1,0 +1,748 @@
+(() => {
+  "use strict";
+
+  const canvas = document.getElementById("game");
+  const ctx = canvas.getContext("2d");
+  const distanceLabel = document.getElementById("distance");
+  const sporesLabel = document.getElementById("spores");
+  const scoreLabel = document.getElementById("score");
+  const speedLabel = document.getElementById("speed");
+  const studyLabel = document.getElementById("study-status");
+  const caliperRange = document.getElementById("caliper-range");
+  const caliperReading = document.getElementById("caliper-reading");
+  const partCounter = document.getElementById("part-counter");
+  const partName = document.getElementById("part-name");
+  const partDimension = document.getElementById("part-dimension");
+  const inspectFeedback = document.getElementById("inspect-feedback");
+  const inspectButton = document.getElementById("inspect-part");
+  const sortPrompt = document.getElementById("sort-prompt");
+  const sortButtons = Array.from(document.querySelectorAll(".sort-lane"));
+  const decreaseJawButton = document.getElementById("jaw-decrease");
+  const increaseJawButton = document.getElementById("jaw-increase");
+  const startCard = document.getElementById("start-card");
+  const completeCard = document.getElementById("complete-card");
+  const resultCopy = document.getElementById("result-copy");
+  const keys = new Set();
+  const touch = { left: false, right: false, jump: false };
+  const world = { distance: 0, spores: 0, speed: 0, camera: 0, started: false, complete: false };
+  const vehicle = { x: 115, y: 0, vy: 0, angle: 0, wheelSpin: 0, onGround: true };
+  const parts = [
+    { name: "MYCELIUM HUB", width: 36, tolerance: 0.2 },
+    { name: "SPORE HOUSING", width: 42.5, tolerance: 0.4 },
+    { name: "ROOT SLEEVE", width: 28.4, tolerance: 0.1 },
+    { name: "GILL SPACER", width: 51.2, tolerance: 0.3 },
+    { name: "GLOW CORE", width: 33.7, tolerance: 0.2 },
+    { name: "CAP BEARING", width: 47.6, tolerance: 0.5 }
+  ];
+  const caliper = { opening: 24, dragging: false, measured: false };
+  let width = 0;
+  let height = 0;
+  let pixelRatio = 1;
+  let lastTime = 0;
+  let jumpWasDown = false;
+  let audioContext = null;
+  let soundOn = false;
+  let partIndex = 0;
+  let acceptedParts = 0;
+  let rejectedParts = 0;
+  let exactMatches = 0;
+  let sortedCorrect = 0;
+  let sortedIncorrect = 0;
+  let score = 0;
+  let awaitingSort = false;
+  const collected = new Set();
+  const decor = [];
+
+  function resize() {
+    const rect = canvas.getBoundingClientRect();
+    pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
+    width = Math.max(1, rect.width);
+    height = Math.max(1, rect.height);
+    canvas.width = Math.round(width * pixelRatio);
+    canvas.height = Math.round(height * pixelRatio);
+    ctx.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
+    buildDecor();
+  }
+
+  function terrain(x) {
+    const h = height;
+    const baseline = h * 0.77;
+    return baseline + Math.sin(x * 0.007) * 19 + Math.sin(x * 0.015 + 1.5) * 11 +
+      Math.sin(x * 0.0022 + 2) * 24 + Math.sin(x * 0.031) * 4;
+  }
+
+  function buildDecor() {
+    decor.length = 0;
+    const count = Math.ceil(width / 32) + 60;
+    for (let i = 0; i < count; i++) {
+      const x = i * 37 + ((i * 29) % 17);
+      const hash = Math.abs(Math.sin(i * 127.1) * 43758.5) % 1;
+      decor.push({ x, size: 3 + hash * 9, type: hash > 0.73 ? "mushroom" : "grass", color: hash > 0.5 ? "#91b078" : "#6f967b" });
+    }
+  }
+
+  function drawBackground() {
+    const sky = ctx.createLinearGradient(0, 0, 0, height);
+    sky.addColorStop(0, "#101e27");
+    sky.addColorStop(0.52, "#1d3938");
+    sky.addColorStop(1, "#45634b");
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, width, height);
+
+    const haze = ctx.createRadialGradient(width * 0.55, height * 0.58, 4, width * 0.55, height * 0.58, width * 0.7);
+    haze.addColorStop(0, "rgba(147, 195, 128, .15)");
+    haze.addColorStop(1, "rgba(147, 195, 128, 0)");
+    ctx.fillStyle = haze;
+    ctx.fillRect(0, 0, width, height);
+
+    ctx.fillStyle = "#111c24";
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(width, 0);
+    ctx.lineTo(width, height * 0.13);
+    for (let x = width; x >= 0; x -= 12) {
+      const edge = height * (0.16 + Math.sin(x * 0.012) * 0.025 + Math.sin(x * 0.037) * 0.012);
+      ctx.lineTo(x, edge);
+    }
+    ctx.closePath();
+    ctx.fill();
+
+    for (let i = 0; i < 12; i++) {
+      const x = ((i * 97 - world.camera * 0.12) % (width + 100) + width + 100) % (width + 100) - 50;
+      const length = 12 + (i * 17) % 33;
+      ctx.fillStyle = "#17262b";
+      ctx.beginPath();
+      ctx.moveTo(x - 5, 0);
+      ctx.lineTo(x + 5, 0);
+      ctx.lineTo(x, length);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    drawHyphae();
+    drawFungalLayer(0.16, height * 0.68, "#29483f", 55, 0.48);
+    drawFungalLayer(0.32, height * 0.76, "#315345", 38, 0.78);
+  }
+
+  function drawHyphae() {
+    ctx.save();
+    ctx.strokeStyle = "rgba(175, 216, 158, .18)";
+    ctx.lineWidth = 1;
+    for (let i = 0; i < 19; i++) {
+      const startX = ((i * 89 - world.camera * 0.22) % (width + 180) + width + 180) % (width + 180) - 90;
+      const startY = height * (0.25 + (i * 23 % 48) / 100);
+      const reach = 38 + (i * 31 % 85);
+      ctx.beginPath();
+      ctx.moveTo(startX, startY);
+      ctx.bezierCurveTo(startX + reach * 0.22, startY - 22, startX + reach * 0.38, startY + 24, startX + reach * 0.55, startY + 2);
+      ctx.bezierCurveTo(startX + reach * 0.72, startY - 20, startX + reach * 0.82, startY + 20, startX + reach, startY - 3);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(startX + reach * 0.55, startY + 2);
+      ctx.quadraticCurveTo(startX + reach * 0.63, startY + 23, startX + reach * 0.77, startY + 29);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function drawFungalLayer(parallax, baseline, color, spacing, glow) {
+    const offset = -(world.camera * parallax) % spacing;
+    for (let x = offset - spacing; x < width + spacing; x += spacing) {
+      const seed = Math.abs(Math.sin((x + world.camera * parallax) * 0.17));
+      const stemHeight = baseline * (0.19 + seed * 0.2);
+      const capWidth = spacing * (0.18 + seed * 0.17);
+      const capY = baseline - stemHeight;
+      const stemX = x + spacing * 0.5;
+      ctx.globalAlpha = 0.55 + seed * 0.36;
+      ctx.fillStyle = color;
+      ctx.fillRect(stemX - 2, capY, 4, stemHeight);
+      const aura = ctx.createRadialGradient(stemX, capY, 1, stemX, capY, capWidth * 1.7);
+      aura.addColorStop(0, `rgba(183, 224, 143, ${glow * 0.36})`);
+      aura.addColorStop(1, "rgba(183, 224, 143, 0)");
+      ctx.fillStyle = aura;
+      ctx.beginPath();
+      ctx.arc(stemX, capY, capWidth * 1.7, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = seed > 0.52 ? "#9dbb75" : "#b0a46b";
+      ctx.beginPath();
+      ctx.ellipse(stemX, capY, capWidth, Math.max(4, capWidth * 0.43), 0, Math.PI, 0);
+      ctx.fill();
+      ctx.globalAlpha = 1;
+    }
+  }
+
+  function drawGround() {
+    ctx.beginPath();
+    ctx.moveTo(0, height);
+    for (let x = 0; x <= width + 8; x += 8) {
+      ctx.lineTo(x, terrain(x + world.camera));
+    }
+    ctx.lineTo(width, height);
+    ctx.closePath();
+    const soil = ctx.createLinearGradient(0, height * 0.74, 0, height);
+    soil.addColorStop(0, "#728b5f");
+    soil.addColorStop(0.07, "#4c6247");
+    soil.addColorStop(1, "#263c36");
+    ctx.fillStyle = soil;
+    ctx.fill();
+    ctx.beginPath();
+    for (let x = 0; x <= width + 8; x += 8) {
+      const y = terrain(x + world.camera);
+      if (x === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.strokeStyle = "#b1c07a";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    decor.forEach((item) => {
+      const sx = ((item.x - world.camera * 0.9) % (width + 120) + width + 120) % (width + 120) - 55;
+      const sy = terrain(item.x) - 2;
+      if (item.type === "mushroom") {
+        ctx.fillStyle = "#d7d4aa";
+        ctx.fillRect(sx - 1, sy - item.size * 1.2, 2, item.size * 1.2);
+        ctx.fillStyle = item.color;
+        ctx.beginPath();
+        ctx.ellipse(sx, sy - item.size * 1.2, item.size * 0.9, item.size * 0.48, 0, Math.PI, 0);
+        ctx.fill();
+      } else {
+        ctx.strokeStyle = item.color;
+        ctx.lineWidth = 1.3;
+        ctx.beginPath();
+        ctx.moveTo(sx, sy);
+        ctx.lineTo(sx - item.size * 0.45, sy - item.size);
+        ctx.moveTo(sx, sy);
+        ctx.lineTo(sx + item.size * 0.65, sy - item.size * 0.8);
+        ctx.stroke();
+      }
+    });
+  }
+
+  function sporePosition(index) {
+    const x = 420 + index * 310;
+    return { x, y: terrain(x) - 48 - Math.sin(index * 3.2) * 12 };
+  }
+
+  function drawSpores() {
+    const first = Math.max(0, Math.floor((world.camera - 500) / 310));
+    for (let i = first; i < first + 9; i++) {
+      if (collected.has(i)) continue;
+      const spore = sporePosition(i);
+      const sx = spore.x - world.camera;
+      if (sx < -30 || sx > width + 30) continue;
+      const bob = Math.sin(performance.now() * 0.003 + i) * 4;
+      ctx.save();
+      ctx.translate(sx, spore.y + bob);
+      ctx.shadowColor = "#d9e99b";
+      ctx.shadowBlur = 14;
+      ctx.fillStyle = "#d7eaa0";
+      ctx.beginPath();
+      ctx.arc(0, 0, 5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.shadowBlur = 0;
+      ctx.strokeStyle = "rgba(225, 239, 176, .78)";
+      ctx.beginPath();
+      ctx.arc(0, 0, 10, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  function drawVehicle() {
+    const screenX = vehicle.x - world.camera;
+    const surface = terrain(vehicle.x);
+    const groundedY = surface - 24;
+    const carY = vehicle.y || groundedY;
+    ctx.save();
+    ctx.translate(screenX, carY);
+    ctx.rotate(vehicle.angle);
+
+    ctx.strokeStyle = "#dce6cc";
+    ctx.lineWidth = 1;
+    ctx.globalAlpha = 0.7;
+    ctx.beginPath();
+    ctx.moveTo(-20, -15);
+    ctx.lineTo(-20, -25);
+    ctx.lineTo(20, -25);
+    ctx.lineTo(20, -15);
+    ctx.stroke();
+    ctx.fillStyle = "#c7d99a";
+    ctx.fillRect(-23, -27, 5, 4);
+    ctx.fillRect(18, -27, 5, 4);
+    ctx.globalAlpha = 1;
+
+    ctx.fillStyle = "#d3a969";
+    ctx.beginPath();
+    ctx.moveTo(-24, -8);
+    ctx.lineTo(-19, -21);
+    ctx.quadraticCurveTo(0, -28, 19, -19);
+    ctx.lineTo(25, -8);
+    ctx.quadraticCurveTo(0, -2, -24, -8);
+    ctx.fill();
+    ctx.fillStyle = "#31473c";
+    ctx.fillRect(-13, -19, 12, 8);
+    ctx.fillStyle = "#d9e8b3";
+    ctx.fillRect(12, -16, 7, 3);
+    ctx.fillStyle = "#7c684b";
+    ctx.fillRect(-7, -8, 16, 4);
+
+    for (const wheelX of [-15, 15]) {
+      ctx.save();
+      ctx.translate(wheelX, -5);
+      ctx.rotate(vehicle.wheelSpin);
+      ctx.fillStyle = "#1b2522";
+      ctx.beginPath();
+      ctx.arc(0, 0, 8, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "#9dad86";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.fillStyle = "#d0d6b2";
+      ctx.beginPath();
+      ctx.arc(0, 0, 2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    ctx.strokeStyle = "#e9d899";
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(-5, -18);
+    ctx.lineTo(-2, -31);
+    ctx.lineTo(4, -31);
+    ctx.lineTo(7, -18);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawCaliper() {
+    if (!world.started) return;
+    const compact = width < 480;
+    const part = currentPart();
+    const panelWidth = compact ? 166 : 198;
+    const x = width - panelWidth - 12;
+    const y = compact ? 12 : height * 0.29;
+    const scaleStart = x + 12;
+    const scaleEnd = x + panelWidth - 12;
+    const scaleWidth = scaleEnd - scaleStart;
+    const span = caliperSpan(caliper.opening, scaleWidth);
+    const movableJaw = scaleStart + span;
+    const specimenSpan = caliperSpan(part ? part.width : caliper.opening, scaleWidth);
+    const exactMatch = part !== null && isExactMatch(part);
+    const isAligned = part !== null && isWithinTolerance(part);
+
+    ctx.save();
+    ctx.fillStyle = "rgba(18, 31, 29, .91)";
+    ctx.strokeStyle = "rgba(207, 222, 185, .42)";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.roundRect(x, y, panelWidth, 104, 4);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = "#a7c77c";
+    ctx.font = "8px monospace";
+    ctx.textAlign = "left";
+    ctx.fillText("VERNIER // 0.1 MM", x + 12, y + 15);
+    ctx.fillStyle = "#e5ecd9";
+    ctx.font = "17px monospace";
+    ctx.fillText(`${caliper.opening.toFixed(1)} mm`, x + 12, y + 36);
+    ctx.fillStyle = exactMatch ? "#e8d99a" : isAligned ? "#c9e89d" : "#84958a";
+    ctx.font = "7px monospace";
+    ctx.textAlign = "right";
+    ctx.fillText(exactMatch ? "EXACT MATCH" : isAligned ? "IN TOLERANCE" : part ? "OUT OF SPEC" : "QUEUE DONE", x + panelWidth - 11, y + 35);
+
+    ctx.strokeStyle = "rgba(204, 220, 189, .62)";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(scaleStart, y + 61);
+    ctx.lineTo(scaleEnd, y + 61);
+    ctx.stroke();
+
+    for (let mm = 0; mm <= 70; mm++) {
+      const tickX = scaleStart + scaleWidth * mm / 70;
+      ctx.beginPath();
+      ctx.moveTo(tickX, y + 61);
+      ctx.lineTo(tickX, y + (mm % 10 === 0 ? 68 : mm % 5 === 0 ? 66 : 63));
+      ctx.stroke();
+      if (mm % 10 === 0) {
+        ctx.fillStyle = "#9dad9b";
+        ctx.font = "6px monospace";
+        ctx.textAlign = "center";
+        ctx.fillText(String(mm), tickX, y + 77);
+      }
+    }
+
+    ctx.strokeStyle = exactMatch ? "#e8d99a" : isAligned ? "#d9f0a4" : "#c1d0b9";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(scaleStart, y + 49);
+    ctx.lineTo(scaleStart, y + 61);
+    ctx.lineTo(scaleStart + 5, y + 61);
+    ctx.moveTo(movableJaw, y + 49);
+    ctx.lineTo(movableJaw, y + 61);
+    ctx.lineTo(movableJaw - 5, y + 61);
+    ctx.stroke();
+
+    const capCenter = scaleStart + specimenSpan / 2;
+    ctx.fillStyle = exactMatch ? "#e8d99a" : isAligned ? "#a9cf86" : "#b9c998";
+    ctx.beginPath();
+    ctx.ellipse(capCenter, y + 56, specimenSpan / 2, 5, 0, Math.PI, 0);
+    ctx.fill();
+    ctx.fillStyle = "#e5d9af";
+    ctx.fillRect(capCenter - 1, y + 56, 2, 4);
+
+    ctx.fillStyle = isAligned ? "#c9e89d" : "#89978c";
+    ctx.font = "7px monospace";
+    ctx.textAlign = "left";
+    ctx.fillText(part ? `${part.name} ±${part.tolerance.toFixed(1)} MM` : `${acceptedParts} / ${parts.length} PARTS PASSED`, x + 12, y + 93);
+
+    ctx.fillStyle = "#d7e5c8";
+    ctx.beginPath();
+    ctx.roundRect(movableJaw - 5, y + 47, 10, 27, 2);
+    ctx.fill();
+    ctx.fillStyle = "#48604d";
+    ctx.fillRect(movableJaw - 2, y + 51, 4, 10);
+    const vernierLength = scaleWidth * 9 / 70;
+    const vernierStart = movableJaw - vernierLength;
+    ctx.fillStyle = "#d7e5c8";
+    ctx.fillRect(vernierStart, y + 43, vernierLength, 8);
+    ctx.strokeStyle = "#526650";
+    ctx.lineWidth = 1;
+    for (let i = 0; i <= 10; i++) {
+      const tickX = vernierStart + vernierLength * i / 10;
+      ctx.beginPath();
+      ctx.moveTo(tickX, y + 43);
+      ctx.lineTo(tickX, y + (i % 5 === 0 ? 50 : 47));
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function caliperSpan(mm, scaleWidth) {
+    return scaleWidth * mm / 70;
+  }
+
+  function currentPart() {
+    return parts[partIndex] || null;
+  }
+
+  function isWithinTolerance(part) {
+    const differenceTenths = Math.abs(Math.round(caliper.opening * 10) - Math.round(part.width * 10));
+    return differenceTenths <= Math.round(part.tolerance * 10);
+  }
+
+  function isExactMatch(part) {
+    return Math.round(caliper.opening * 10) === Math.round(part.width * 10);
+  }
+
+  function binForWidth(mm) {
+    if (mm <= 35) return "small";
+    if (mm <= 45) return "medium";
+    return "large";
+  }
+
+  function updateScore(points) {
+    score += points;
+    scoreLabel.textContent = String(score).padStart(4, "0");
+  }
+
+  function updateStudyStatus() {
+    studyLabel.textContent = !world.started
+      ? "READY"
+      : partIndex < parts.length
+        ? `${String(partIndex + (awaitingSort ? 1 : 0)).padStart(2, "0")}/${parts.length}`
+        : `PASS ${acceptedParts}/${parts.length}`;
+  }
+
+  function updatePartDisplay(message) {
+    const part = currentPart();
+    if (part) {
+      partCounter.textContent = `INCOMING PART ${String(partIndex + 1).padStart(2, "0")} / ${String(parts.length).padStart(2, "0")}`;
+      partName.textContent = part.name;
+      partDimension.textContent = `${part.width.toFixed(1)} ± ${part.tolerance.toFixed(1)} MM`;
+      caliper.measured = isWithinTolerance(part);
+      inspectFeedback.textContent = message || (isExactMatch(part)
+        ? "EXACT MATCH · READY TO INSPECT"
+        : caliper.measured ? "WITHIN TOLERANCE · READY TO INSPECT" : "ADJUST JAWS TO TARGET");
+    } else {
+      partCounter.textContent = "INSPECTION COMPLETE";
+      partName.textContent = `${acceptedParts} / ${parts.length} PASSED`;
+      partDimension.textContent = "NO PARTS REMAINING";
+      inspectFeedback.textContent = message || "INCOMING QUEUE COMPLETE";
+    }
+    inspectButton.disabled = !world.started || !part || awaitingSort;
+    decreaseJawButton.disabled = awaitingSort || !part;
+    increaseJawButton.disabled = awaitingSort || !part;
+    caliperRange.disabled = awaitingSort || !part;
+    sortButtons.forEach((button) => {
+      button.disabled = !world.started || !part || !awaitingSort;
+    });
+    sortPrompt.textContent = message || (awaitingSort
+      ? "CHOOSE A SIZE LANE FOR THIS PART"
+      : part ? "MEASURE, INSPECT, THEN SORT BY WIDTH" : `QUEUE COMPLETE · ${sortedCorrect}/${parts.length} SORTED RIGHT`);
+    updateStudyStatus();
+  }
+
+  function setCaliperOpening(mm) {
+    if (awaitingSort) return;
+    const wasMeasured = caliper.measured;
+    caliper.opening = Number(Math.max(10, Math.min(70, mm)).toFixed(1));
+    const part = currentPart();
+    caliper.measured = part !== null && isWithinTolerance(part);
+    caliperRange.value = caliper.opening.toFixed(1);
+    caliperReading.innerHTML = `${caliper.opening.toFixed(1)} <small>MM</small>`;
+    if (caliper.measured && !wasMeasured) playTone(740, 0.14);
+    updatePartDisplay();
+  }
+
+  function inspectPart() {
+    const part = currentPart();
+    if (!world.started || !part || awaitingSort) return;
+    const passed = isWithinTolerance(part);
+    if (!passed) {
+      rejectedParts++;
+      updateScore(-25);
+      partIndex++;
+      awaitingSort = false;
+      updatePartDisplay();
+      sortPrompt.textContent = currentPart() ? "OUT OF TOLERANCE · REJECTED -25" : `QUEUE COMPLETE · ${sortedCorrect}/${parts.length} SORTED RIGHT`;
+      playTone(190, 0.18);
+      return;
+    }
+
+    acceptedParts++;
+    const exact = isExactMatch(part);
+    if (exact) exactMatches++;
+    updateScore(exact ? 100 : 50);
+    awaitingSort = true;
+    updatePartDisplay(exact ? "EXACT MATCH · +100 · SORT THIS PART" : "WITHIN TOLERANCE · +50 · SORT THIS PART");
+    playTone(exact ? 880 : 740, 0.12);
+  }
+
+  function sortPart(bin) {
+    const part = currentPart();
+    if (!world.started || !part || !awaitingSort) return;
+    const correct = bin === binForWidth(part.width);
+    if (correct) sortedCorrect++;
+    else sortedIncorrect++;
+    updateScore(correct ? 50 : -25);
+    awaitingSort = false;
+    partIndex++;
+    updatePartDisplay();
+    sortPrompt.textContent = partIndex < parts.length
+      ? `${correct ? "CORRECT LANE · +50" : "WRONG LANE · -25"}`
+      : `ALL SORTED · ${sortedCorrect}/${parts.length} RIGHT`;
+    playTone(correct ? 660 : 190, correct ? 0.1 : 0.18);
+  }
+
+  function updateCaliperFromPointer(event) {
+    if (awaitingSort) return false;
+    const rect = canvas.getBoundingClientRect();
+    const pointerX = event.clientX - rect.left;
+    const pointerY = event.clientY - rect.top;
+    const compact = width < 480;
+    const panelWidth = compact ? 166 : 198;
+    const panelX = width - panelWidth - 12;
+    const panelY = compact ? 12 : height * 0.29;
+    const scaleStart = panelX + 12;
+    const scaleEnd = panelX + panelWidth - 12;
+    if (pointerX < panelX || pointerX > panelX + panelWidth ||
+        pointerY < panelY + 45 || pointerY > panelY + 79) return false;
+    const scaleWidth = scaleEnd - scaleStart;
+    const minimumX = scaleStart + scaleWidth * 10 / 70;
+    const ratio = Math.max(0, Math.min(1, (pointerX - minimumX) / (scaleEnd - minimumX)));
+    setCaliperOpening(10 + ratio * 60);
+    return true;
+  }
+
+  function draw() {
+    ctx.clearRect(0, 0, width, height);
+    drawBackground();
+    drawGround();
+    drawSpores();
+    drawCaliper();
+    drawVehicle();
+  }
+
+  function update(dt) {
+    if (!world.started || world.complete) return;
+    const goRight = keys.has("ArrowRight") || keys.has("d") || keys.has("D") || touch.right;
+    const goLeft = keys.has("ArrowLeft") || keys.has("a") || keys.has("A") || touch.left;
+    const brake = keys.has("ArrowDown") || keys.has("s") || keys.has("S");
+    const jumpDown = keys.has(" ") || keys.has("ArrowUp") || keys.has("w") || keys.has("W") || touch.jump;
+    const jumpPressed = jumpDown && !jumpWasDown;
+    jumpWasDown = jumpDown;
+
+    if (goRight) world.speed += 95 * dt;
+    else if (goLeft) world.speed -= 135 * dt;
+    else world.speed *= Math.pow(0.88, dt * 60);
+    if (brake) world.speed *= Math.pow(0.76, dt * 60);
+    world.speed = Math.max(-55, Math.min(190, world.speed));
+
+    const groundY = terrain(vehicle.x) - 24;
+    if (vehicle.onGround && jumpPressed && world.speed > 4) {
+      vehicle.vy = -210;
+      vehicle.onGround = false;
+      playTone(390, 0.07);
+    }
+    if (!vehicle.onGround) {
+      vehicle.vy += 480 * dt;
+      vehicle.y += vehicle.vy * dt;
+      if (vehicle.y >= groundY) {
+        vehicle.y = groundY;
+        vehicle.vy = 0;
+        vehicle.onGround = true;
+      }
+    } else {
+      vehicle.y = groundY;
+    }
+
+    const nextX = Math.max(100, vehicle.x + world.speed * dt);
+    vehicle.angle += ((terrain(nextX + 13) - terrain(nextX - 13)) / 26 - vehicle.angle) * Math.min(1, dt * 6);
+    vehicle.x = nextX;
+    vehicle.wheelSpin += world.speed * dt * 0.08;
+    world.camera = Math.max(0, vehicle.x - width * 0.31);
+    world.distance = Math.max(0, Math.floor((vehicle.x - 100) / 10));
+
+    for (let i = 0; i < 1000; i++) {
+      if (collected.has(i)) continue;
+      const spore = sporePosition(i);
+      if (Math.abs(spore.x - vehicle.x) < 25 && Math.abs(spore.y - (vehicle.y - 9)) < 38) {
+        collected.add(i);
+        world.spores++;
+        playTone(660, 0.1);
+      }
+      if (spore.x > vehicle.x + 1200) break;
+    }
+
+    if (world.distance >= 500) {
+      world.complete = true;
+      updateStudyStatus();
+      completeCard.hidden = false;
+      resultCopy.textContent = `You traveled ${world.distance} m, gathered ${world.spores} spores, matched ${exactMatches} parts exactly, rejected ${rejectedParts}, sorted ${sortedCorrect}/${sortedCorrect + sortedIncorrect} correctly, and scored ${score} points.`;
+      playTone(520, 0.16);
+    }
+    distanceLabel.innerHTML = `${String(world.distance).padStart(3, "0")} <small>M</small>`;
+    sporesLabel.innerHTML = `${String(world.spores).padStart(2, "0")} <small>✳</small>`;
+    speedLabel.textContent = String(Math.round(Math.abs(world.speed) * 0.16)).padStart(2, "0");
+  }
+
+  function frame(now) {
+    const dt = Math.min(0.04, (now - lastTime) / 1000 || 0);
+    lastTime = now;
+    update(dt);
+    draw();
+    requestAnimationFrame(frame);
+  }
+
+  function begin() {
+    world.started = true;
+    startCard.hidden = true;
+    updatePartDisplay();
+    playTone(520, 0.08);
+  }
+
+  function restart() {
+    world.distance = 0;
+    world.spores = 0;
+    world.speed = 0;
+    world.camera = 0;
+    world.complete = false;
+    world.started = true;
+    partIndex = 0;
+    acceptedParts = 0;
+    rejectedParts = 0;
+    exactMatches = 0;
+    sortedCorrect = 0;
+    sortedIncorrect = 0;
+    score = 0;
+    awaitingSort = false;
+    vehicle.x = 115;
+    vehicle.y = 0;
+    vehicle.vy = 0;
+    vehicle.angle = 0;
+    vehicle.wheelSpin = 0;
+    vehicle.onGround = true;
+    scoreLabel.textContent = "0000";
+    setCaliperOpening(24);
+    collected.clear();
+    completeCard.hidden = true;
+    updatePartDisplay();
+  }
+
+  function playTone(frequency, duration) {
+    if (!soundOn) return;
+    if (!audioContext) audioContext = new (window.AudioContext || window.webkitAudioContext)();
+    const oscillator = audioContext.createOscillator();
+    const gain = audioContext.createGain();
+    oscillator.type = "sine";
+    oscillator.frequency.value = frequency;
+    gain.gain.setValueAtTime(0.045, audioContext.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, audioContext.currentTime + duration);
+    oscillator.connect(gain);
+    gain.connect(audioContext.destination);
+    oscillator.start();
+    oscillator.stop(audioContext.currentTime + duration);
+  }
+
+  document.getElementById("start-button").addEventListener("click", begin);
+  document.getElementById("restart-button").addEventListener("click", restart);
+  document.getElementById("sound-button").addEventListener("click", (event) => {
+    soundOn = !soundOn;
+    event.currentTarget.style.color = soundOn ? "#a6c877" : "";
+    event.currentTarget.setAttribute("aria-label", soundOn ? "Mute sound" : "Turn sound on");
+    if (soundOn) playTone(520, 0.07);
+  });
+  document.getElementById("jaw-decrease").addEventListener("click", () => setCaliperOpening(caliper.opening - 0.1));
+  document.getElementById("jaw-increase").addEventListener("click", () => setCaliperOpening(caliper.opening + 0.1));
+  inspectButton.addEventListener("click", inspectPart);
+  sortButtons.forEach((button) => {
+    button.addEventListener("click", () => sortPart(button.dataset.bin));
+  });
+  caliperRange.addEventListener("input", () => setCaliperOpening(Number(caliperRange.value)));
+
+  window.addEventListener("keydown", (event) => {
+    if (event.target === caliperRange) return;
+    if (["ArrowLeft", "ArrowRight", "ArrowDown", "ArrowUp", " "].includes(event.key)) event.preventDefault();
+    keys.add(event.key);
+    if (event.key === "Enter" && !world.started) begin();
+  });
+  window.addEventListener("keyup", (event) => keys.delete(event.key));
+  window.addEventListener("keydown", (event) => {
+    if (event.repeat || !world.started || awaitingSort) return;
+    if (event.key === "[") setCaliperOpening(caliper.opening - 0.1);
+    if (event.key === "]") setCaliperOpening(caliper.opening + 0.1);
+  });
+  window.addEventListener("blur", () => {
+    keys.clear();
+    Object.keys(touch).forEach((key) => { touch[key] = false; });
+  });
+  canvas.addEventListener("pointerdown", (event) => {
+    if (!world.started || !updateCaliperFromPointer(event)) return;
+    caliper.dragging = true;
+    canvas.setPointerCapture(event.pointerId);
+  });
+  canvas.addEventListener("pointermove", (event) => {
+    if (caliper.dragging) updateCaliperFromPointer(event);
+  });
+  ["pointerup", "pointercancel", "lostpointercapture"].forEach((name) => {
+    canvas.addEventListener(name, () => { caliper.dragging = false; });
+  });
+  document.querySelectorAll("[data-control]").forEach((button) => {
+    const control = button.dataset.control;
+    button.addEventListener("pointerdown", (event) => {
+      event.preventDefault();
+      touch[control] = true;
+      button.setPointerCapture(event.pointerId);
+    });
+    ["pointerup", "pointercancel", "lostpointercapture"].forEach((name) => {
+      button.addEventListener(name, () => { touch[control] = false; });
+    });
+  });
+
+  window.addEventListener("resize", resize);
+  resize();
+  vehicle.y = terrain(vehicle.x) - 24;
+  requestAnimationFrame(frame);
+})();

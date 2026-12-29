@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101b1a">
+  <title>Mycelium Caliper</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main class="game-shell">
+    <header class="topbar">
+      <a class="wordmark" href="#" aria-label="Mycelium Caliper home">
+        <span class="wordmark-icon" aria-hidden="true">✳</span>
+        <span>FIELD NOTES <strong>/ 07</strong></span>
+      </a>
+      <div class="topbar-right">
+        <span class="live-indicator"><i></i> EXPEDITION LIVE</span>
+        <button class="sound-button" id="sound-button" type="button" aria-label="Toggle sound" title="Toggle sound">♫</button>
+      </div>
+    </header>
+
+    <section class="game-panel" aria-label="Mycelium Caliper game">
+      <div class="hud">
+        <div class="location">
+          <span class="eyebrow">NORTHWOOD // ZONE 03</span>
+          <h1>Mycelium <em>Caliper</em></h1>
+        </div>
+        <div class="stats" aria-live="polite">
+          <div class="stat"><span>DISTANCE</span><strong id="distance">000 <small>M</small></strong></div>
+          <div class="stat"><span>SPORES</span><strong id="spores">00 <small>✳</small></strong></div>
+          <div class="stat"><span>SCORE</span><strong id="score">0000</strong></div>
+          <div class="stat"><span>PARTS</span><strong class="study-status" id="study-status">READY</strong></div>
+        </div>
+      </div>
+
+      <div class="canvas-wrap">
+        <canvas id="game" aria-label="Side-scrolling vehicle game. Use arrow keys or A and D to drive, and space to jump." role="img"></canvas>
+        <div class="start-card" id="start-card">
+          <span class="card-kicker">A TINY EXPEDITION</span>
+          <h2>Follow the<br><em>underground.</em></h2>
+          <p>Measure the forest. Mind the roots.<br>Bring the spores home.</p>
+          <button id="start-button" class="start-button" type="button">START EXPLORING <span>↗</span></button>
+          <div class="card-hint">OR PRESS <kbd>ENTER</kbd></div>
+        </div>
+        <div class="complete-card" id="complete-card" hidden>
+          <span class="card-kicker">FIELD STUDY COMPLETE</span>
+          <h2>The forest<br><em>remembers.</em></h2>
+          <p id="result-copy">You brought the forest a little closer.</p>
+          <button id="restart-button" class="start-button" type="button">EXPLORE AGAIN <span>↻</span></button>
+        </div>
+        <div class="corner-label">EST. 2025 <span>·</span> MYCOLOGICAL SURVEY UNIT</div>
+        <div class="speed-readout" aria-hidden="true"><span id="speed">00</span><small>KM/H</small></div>
+      </div>
+
+      <div class="caliper-toolbar" aria-label="Manual caliper adjustment">
+        <div class="caliper-toolbar-label">
+          <span id="part-counter">INCOMING PART 01 / 06</span>
+          <strong id="part-name">MYCELIUM HUB</strong>
+        </div>
+        <button id="jaw-decrease" class="jaw-step" type="button" aria-label="Decrease jaw opening by 0.1 millimeter">−</button>
+        <input id="caliper-range" type="range" min="10" max="70" step="0.1" value="24" aria-label="Caliper jaw opening in millimeters">
+        <button id="jaw-increase" class="jaw-step" type="button" aria-label="Increase jaw opening by 0.1 millimeter">+</button>
+        <output id="caliper-reading" for="caliper-range">24.0 <small>MM</small></output>
+        <div class="part-spec">
+          <span>PART WIDTH ± TOLERANCE</span>
+          <strong id="part-dimension">36.0 ± 0.2 MM</strong>
+          <span id="inspect-feedback" aria-live="polite">ADJUST JAWS TO TARGET</span>
+        </div>
+        <button id="inspect-part" class="inspect-button" type="button" disabled>INSPECT PART <span>↗</span></button>
+      </div>
+
+      <div class="sorting-toolbar" aria-label="Part sorting lanes">
+        <div class="sorting-heading">
+          <span>SORTING LANES</span>
+          <strong id="sort-prompt">INSPECT A PART TO UNLOCK SORTING</strong>
+        </div>
+        <button class="sort-lane" type="button" data-bin="small" disabled>
+          SMALL <small>≤ 35 MM</small>
+        </button>
+        <button class="sort-lane" type="button" data-bin="medium" disabled>
+          MEDIUM <small>&gt; 35 – 45 MM</small>
+        </button>
+        <button class="sort-lane" type="button" data-bin="large" disabled>
+          LARGE <small>&gt; 45 MM</small>
+        </button>
+      </div>
+
+      <footer class="game-footer">
+        <div class="controls-legend">
+          <span class="legend-label">CONTROLS</span>
+          <span class="key-group"><kbd>←</kbd><kbd>→</kbd> <b>DRIVE</b></span>
+          <span class="key-group"><kbd>SPACE</kbd> <b>HOP</b></span>
+          <span class="key-group"><kbd>↓</kbd> <b>BRAKE</b></span>
+          <span class="key-group"><kbd>[</kbd><kbd>]</kbd> <b>CALIPER</b></span>
+        </div>
+        <div class="footer-note"><span class="pulse-dot"></span> YOUR CALIPER IS READY</div>
+      </footer>
+      <div class="touch-controls" aria-label="Touch controls">
+        <button type="button" data-control="left" aria-label="Drive backward">←</button>
+        <button type="button" data-control="jump" aria-label="Hop">↑</button>
+        <button type="button" data-control="right" aria-label="Drive forward">→</button>
+      </div>
+    </section>
+    <p class="page-note">A FIELD STUDY IN SMALL MACHINES &amp; VERY LARGE FUNGI <span>✳</span></p>
+  </main>
+  <script src="game.js"></script>
+</body>
+</html>
