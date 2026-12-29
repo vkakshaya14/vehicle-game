@@ -1301,8 +1301,8 @@
     } else {
       completeKicker.textContent = "FIVE-PART PRECISION TRIAL CLEARED";
       completeHeading.textContent = "Victory!";
-      completeWord.textContent = "expedition complete.";
-      resultCopy.textContent = `All five precision parts were measured and sorted within the 600 m move limit, with ${exactMatches} exact matches and ${world.spores} spores gathered.`;
+      completeWord.textContent = "complete.";
+      resultCopy.textContent = "Five precision parts cleared within the 600 m move limit.";
       victoryOperator.textContent = operatorNameInput.value.trim().slice(0, 24) || "Field Operator";
       victoryScore.textContent = score.toLocaleString("en-US");
       victoryLevels.textContent = `${world.level} / ${levelThemes.length}`;
