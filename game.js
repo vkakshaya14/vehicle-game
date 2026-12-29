@@ -613,10 +613,34 @@
     const screenX = vehicle.x - world.camera;
     const surface = travelSurface(vehicle.x);
     const groundedY = surface - 3;
-    const carY = vehicle.y || groundedY;
+    const speedFactor = Math.min(1, Math.abs(world.speed) / 150);
+    const suspension = vehicle.onGround ? Math.sin(vehicle.wheelSpin * 2.2) * 1.25 * speedFactor : 0;
+    const carY = (vehicle.y || groundedY) + suspension;
+    const antennaSway = Math.sin(performance.now() * 0.006) * speedFactor * 2;
     ctx.save();
     ctx.translate(screenX, carY);
-    ctx.rotate(vehicle.angle);
+    ctx.rotate(vehicle.angle + (vehicle.onGround ? Math.sin(vehicle.wheelSpin * 0.55) * speedFactor * 0.025 : 0));
+
+    const headlightGlow = ctx.createRadialGradient(19, -14, 1, 48, -14, 48);
+    headlightGlow.addColorStop(0, `rgba(220, 242, 176, ${0.2 + speedFactor * 0.22})`);
+    headlightGlow.addColorStop(1, "rgba(220, 242, 176, 0)");
+    ctx.fillStyle = headlightGlow;
+    ctx.beginPath();
+    ctx.ellipse(46, -14, 48, 17, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    if (speedFactor > 0.08 && vehicle.onGround) {
+      const trailTime = performance.now() * 0.025;
+      for (let i = 0; i < 3; i++) {
+        const drift = (trailTime + i * 11) % 30;
+        ctx.globalAlpha = (1 - drift / 30) * speedFactor * 0.65;
+        ctx.fillStyle = "#c3e89b";
+        ctx.beginPath();
+        ctx.arc(-25 - drift, -7 - Math.sin(trailTime * 0.4 + i) * 5, 1.2 + (i % 2) * 0.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+    }
 
     ctx.strokeStyle = "#dce6cc";
     ctx.lineWidth = 1;
@@ -648,6 +672,12 @@
     ctx.fillRect(-7, -8, 16, 4);
 
     for (const wheelX of [-15, 15]) {
+      ctx.strokeStyle = "#889b7c";
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(wheelX * 0.78, -11);
+      ctx.lineTo(wheelX, -5);
+      ctx.stroke();
       ctx.save();
       ctx.translate(wheelX, -5);
       ctx.rotate(vehicle.wheelSpin);
@@ -662,6 +692,14 @@
       ctx.beginPath();
       ctx.arc(0, 0, 2, 0, Math.PI * 2);
       ctx.fill();
+      ctx.strokeStyle = "rgba(208, 219, 181, .82)";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(-4, 0);
+      ctx.lineTo(4, 0);
+      ctx.moveTo(0, -4);
+      ctx.lineTo(0, 4);
+      ctx.stroke();
       ctx.restore();
     }
 
@@ -669,10 +707,17 @@
     ctx.lineWidth = 1.4;
     ctx.beginPath();
     ctx.moveTo(-5, -18);
-    ctx.lineTo(-2, -31);
-    ctx.lineTo(4, -31);
+    ctx.lineTo(-2 + antennaSway * 0.35, -31);
+    ctx.lineTo(4 + antennaSway, -31);
     ctx.lineTo(7, -18);
     ctx.stroke();
+    ctx.fillStyle = "#d7f0a0";
+    ctx.shadowColor = "#c5f08d";
+    ctx.shadowBlur = 8 + speedFactor * 5;
+    ctx.beginPath();
+    ctx.arc(4 + antennaSway, -31, 2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.shadowBlur = 0;
     ctx.restore();
   }
 
@@ -1498,16 +1543,37 @@
   function playTone(frequency, duration) {
     if (!soundOn) return;
     if (!audioContext) audioContext = new (window.AudioContext || window.webkitAudioContext)();
+    if (audioContext.state === "suspended") audioContext.resume();
+    const startedAt = audioContext.currentTime;
+    const endsAt = startedAt + duration;
+    const impact = frequency < 250;
     const oscillator = audioContext.createOscillator();
     const gain = audioContext.createGain();
-    oscillator.type = "sine";
-    oscillator.frequency.value = frequency;
-    gain.gain.setValueAtTime(0.045, audioContext.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.001, audioContext.currentTime + duration);
+    oscillator.type = impact ? "triangle" : "sine";
+    oscillator.frequency.setValueAtTime(frequency, startedAt);
+    oscillator.frequency.exponentialRampToValueAtTime(
+      Math.max(35, frequency * (impact ? 0.68 : 1.045)),
+      endsAt
+    );
+    gain.gain.setValueAtTime(0.0001, startedAt);
+    gain.gain.linearRampToValueAtTime(impact ? 0.035 : 0.045, startedAt + Math.min(0.018, duration * 0.25));
+    gain.gain.exponentialRampToValueAtTime(0.0001, endsAt);
     oscillator.connect(gain);
     gain.connect(audioContext.destination);
-    oscillator.start();
-    oscillator.stop(audioContext.currentTime + duration);
+    oscillator.start(startedAt);
+    oscillator.stop(endsAt);
+
+    const overtone = audioContext.createOscillator();
+    const overtoneGain = audioContext.createGain();
+    overtone.type = "sine";
+    overtone.frequency.setValueAtTime(frequency * (impact ? 1.48 : 2.01), startedAt);
+    overtoneGain.gain.setValueAtTime(0.0001, startedAt);
+    overtoneGain.gain.linearRampToValueAtTime(impact ? 0.008 : 0.012, startedAt + Math.min(0.014, duration * 0.2));
+    overtoneGain.gain.exponentialRampToValueAtTime(0.0001, startedAt + duration * 0.88);
+    overtone.connect(overtoneGain);
+    overtoneGain.connect(audioContext.destination);
+    overtone.start(startedAt);
+    overtone.stop(endsAt);
   }
 
   document.getElementById("start-button").addEventListener("click", begin);
