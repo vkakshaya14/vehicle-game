@@ -242,17 +242,19 @@
 
   function drawFungalLayer(parallax, baseline, color, spacing, glow) {
     const offset = -(world.camera * parallax) % spacing;
+    const shimmerTime = performance.now() * 0.0016;
     for (let x = offset - spacing; x < width + spacing; x += spacing) {
       const seed = Math.abs(Math.sin((x + world.camera * parallax) * 0.17));
       const stemHeight = baseline * (0.19 + seed * 0.2);
       const capWidth = spacing * (0.18 + seed * 0.17);
       const capY = baseline - stemHeight;
       const stemX = x + spacing * 0.5;
-      ctx.globalAlpha = 0.55 + seed * 0.36;
+      const glowPulse = 0.82 + Math.sin(shimmerTime + seed * 8) * 0.18;
+      ctx.globalAlpha = (0.55 + seed * 0.36) * glowPulse;
       ctx.fillStyle = color;
       ctx.fillRect(stemX - 2, capY, 4, stemHeight);
       const aura = ctx.createRadialGradient(stemX, capY, 1, stemX, capY, capWidth * 1.7);
-      aura.addColorStop(0, `rgba(183, 224, 143, ${glow * 0.36})`);
+      aura.addColorStop(0, `rgba(183, 224, 143, ${glow * 0.36 * glowPulse})`);
       aura.addColorStop(1, "rgba(183, 224, 143, 0)");
       ctx.fillStyle = aura;
       ctx.beginPath();
@@ -290,16 +292,40 @@
     ctx.lineWidth = 2;
     ctx.stroke();
 
+    const glowTime = performance.now() * 0.0018;
     decor.forEach((item) => {
       const sx = ((item.x - world.camera * 0.9) % (width + 120) + width + 120) % (width + 120) - 55;
       const sy = terrain(item.x) - 2;
       if (item.type === "mushroom") {
+        const capY = sy - item.size * 1.2;
+        const pulse = 0.76 + Math.sin(glowTime + item.x * 0.025) * 0.18;
+        const aura = ctx.createRadialGradient(sx, capY, 1, sx, capY, item.size * 3.2);
+        aura.addColorStop(0, `rgba(189, 225, 147, ${pulse * 0.34})`);
+        aura.addColorStop(1, "rgba(189, 225, 147, 0)");
+        ctx.fillStyle = aura;
+        ctx.beginPath();
+        ctx.arc(sx, capY, item.size * 3.2, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.strokeStyle = "rgba(224, 232, 197, .76)";
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(sx, sy);
+        ctx.lineTo(sx, capY);
+        ctx.stroke();
+        ctx.globalAlpha = pulse;
         ctx.fillStyle = "#d7d4aa";
-        ctx.fillRect(sx - 1, sy - item.size * 1.2, 2, item.size * 1.2);
+        ctx.fillRect(sx - 1, capY, 2, sy - capY);
         ctx.fillStyle = item.color;
         ctx.beginPath();
-        ctx.ellipse(sx, sy - item.size * 1.2, item.size * 0.9, item.size * 0.48, 0, Math.PI, 0);
+        ctx.ellipse(sx, capY, item.size * 0.9, item.size * 0.48, 0, Math.PI, 0);
         ctx.fill();
+        ctx.fillStyle = `rgba(238, 241, 197, ${pulse * 0.8})`;
+        ctx.beginPath();
+        ctx.arc(sx - item.size * 0.27, capY - 1, Math.max(0.8, item.size * 0.11), 0, Math.PI * 2);
+        ctx.arc(sx + item.size * 0.3, capY - 1, Math.max(0.6, item.size * 0.08), 0, Math.PI * 2);
+        ctx.fill();
+        ctx.globalAlpha = 1;
       } else {
         ctx.strokeStyle = item.color;
         ctx.lineWidth = 1.3;
