@@ -30,12 +30,13 @@
           <div class="stat"><span>DISTANCE</span><strong id="distance">000 <small>M</small></strong></div>
           <div class="stat"><span>SPORES</span><strong id="spores">00 <small>✳</small></strong></div>
           <div class="stat"><span>SCORE</span><strong id="score">0000</strong></div>
+          <div class="stat" id="fuel-stat"><span>FUEL</span><strong id="fuel">700 <small>M</small></strong></div>
           <div class="stat"><span>PARTS</span><strong class="study-status" id="study-status">READY</strong></div>
         </div>
       </div>
 
       <div class="canvas-wrap">
-        <canvas id="game" aria-label="Side-scrolling vehicle game. Use arrow keys or A and D to drive, and space to jump." role="img"></canvas>
+        <canvas id="game" aria-label="Side-scrolling vehicle game. Use Left and Right or A and D to drive, Space to hop over roots, and E at junctions to enter a dormant-spore dead end. Reverse with Left to return." role="img"></canvas>
         <div class="start-card" id="start-card">
           <span class="card-kicker">A TINY EXPEDITION</span>
           <h2>Follow the<br><em>underground.</em></h2>
@@ -71,6 +72,12 @@
           <p id="result-copy">You brought the forest a little closer.</p>
           <span class="progression-note" id="progression-note" aria-live="polite" hidden></span>
           <button id="restart-button" class="start-button" type="button"><span id="end-button-label">NEXT LEVEL</span><span>↗</span></button>
+        </div>
+        <div class="complete-card stranded-card" id="stranded-card" hidden role="alert">
+          <span class="card-kicker">EXPEDITION PAUSED</span>
+          <h2>Out of<br><em>fuel.</em></h2>
+          <p id="stranded-copy">The vehicle is stranded. Retry this level to refuel.</p>
+          <button id="retry-level-button" class="start-button" type="button">RETRY LEVEL <span>↻</span></button>
         </div>
         <div class="corner-label">EST. 2025 <span>·</span> MYCOLOGICAL SURVEY UNIT</div>
         <div class="speed-readout" aria-hidden="true"><span id="speed">00</span><small>KM/H</small></div>

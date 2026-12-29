@@ -6,6 +6,8 @@
   const distanceLabel = document.getElementById("distance");
   const sporesLabel = document.getElementById("spores");
   const scoreLabel = document.getElementById("score");
+  const fuelLabel = document.getElementById("fuel");
+  const fuelStat = document.getElementById("fuel-stat");
   const speedLabel = document.getElementById("speed");
   const studyLabel = document.getElementById("study-status");
   const levelLabel = document.getElementById("level-label");
@@ -22,6 +24,7 @@
   const increaseJawButton = document.getElementById("jaw-increase");
   const startCard = document.getElementById("start-card");
   const completeCard = document.getElementById("complete-card");
+  const strandedCard = document.getElementById("stranded-card");
   const completeKicker = document.getElementById("complete-kicker");
   const completeHeading = document.getElementById("complete-heading");
   const completeWord = document.getElementById("complete-word");
@@ -38,7 +41,7 @@
   const collisionToast = document.getElementById("collision-toast");
   const keys = new Set();
   const touch = { left: false, right: false, jump: false };
-  const world = { level: 1, distance: 0, spores: 0, speed: 0, camera: 0, started: false, complete: false, routeChoicePending: false, stationPaused: false };
+  const world = { level: 1, distance: 0, spores: 0, speed: 0, camera: 0, started: false, complete: false, stranded: false, routeChoicePending: false, stationPaused: false };
   const vehicle = { x: 115, y: 0, vy: 0, angle: 0, wheelSpin: 0, onGround: true };
   const levelThemes = [
     { name: "NORTHWOOD", sky: ["#101e27", "#1d3938", "#45634b"], far: "#29483f", near: "#315345" },
@@ -83,6 +86,10 @@
   let awaitingSort = false;
   let progressionTimer = null;
   let collisionTimer = null;
+  const fuelCapacity = 700;
+  let fuelRemaining = fuelCapacity;
+  let levelStartScore = 0;
+  let levelStartSpores = 0;
   const rootHazards = [{ x: 1570, hit: false }, { x: 2930, hit: false }, { x: 4300, hit: false }];
   const awakenedDeadEnds = new Set();
   const collected = new Set();
@@ -366,7 +373,7 @@
       const startX = junction.x - world.camera;
       const mergeX = junction.mergeX - world.camera;
       const deadEndScreenX = junction.deadEndX - world.camera;
-      for (const x of [startX, mergeX, deadEndScreenX]) {
+      for (const x of [startX, mergeX]) {
         if (x < -10 || x > width + 10) continue;
         ctx.beginPath();
         ctx.fillStyle = "#d7edaa";
@@ -374,6 +381,15 @@
         ctx.shadowBlur = 12;
         ctx.arc(x, terrain(x + world.camera) - 2, 2.5, 0, Math.PI * 2);
         ctx.fill();
+      }
+      if (deadEndScreenX >= -10 && deadEndScreenX <= width + 10) {
+        ctx.beginPath();
+        ctx.fillStyle = "#c8abed";
+        ctx.shadowColor = "#c8abed";
+        ctx.shadowBlur = 12;
+        ctx.arc(deadEndScreenX, branchSurfaceY(junction, "deadend", junction.deadEndX) - 2, 2.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.shadowBlur = 0;
       }
     });
 
@@ -750,7 +766,9 @@
     world.routeChoicePending = false;
     routeChoice.hidden = true;
     world.speed = 85;
-    updatePartDisplay(`${side.toUpperCase()} ROUTE SELECTED · STATION AHEAD`);
+    updatePartDisplay(side === "deadend"
+      ? "DEAD END SELECTED · SPORE COVE AHEAD"
+      : `${side.toUpperCase()} ROUTE SELECTED · STATION AHEAD`);
     playTone(side === "upper" ? 580 : side === "lower" ? 420 : 760, 0.12);
   }
 
@@ -778,7 +796,15 @@
 
   function updateScore(points) {
     score += points;
-    scoreLabel.textContent = String(score).padStart(4, "0");
+    scoreLabel.textContent = score < 0
+      ? `-${String(Math.abs(score)).padStart(3, "0")}`
+      : String(score).padStart(4, "0");
+  }
+
+  function updateFuelDisplay() {
+    const displayedFuel = Math.ceil(fuelRemaining);
+    fuelLabel.innerHTML = `${String(displayedFuel).padStart(3, "0")} <small>M</small>`;
+    fuelStat.classList.toggle("fuel-low", fuelRemaining <= fuelCapacity * 0.2);
   }
 
   function updateStudyStatus() {
@@ -800,7 +826,7 @@
     } else if (world.routeChoicePending) {
       partCounter.textContent = `JUNCTION ${String(routeIndex + 1).padStart(2, "0")} / ${String(routeJunctions.length).padStart(2, "0")}`;
       partName.textContent = "CHOOSE A BRANCH";
-      partDimension.textContent = "TWO STATIONS AHEAD";
+      partDimension.textContent = "2 STATIONS · 1 SPORE COVE";
       inspectFeedback.textContent = message || "SELECT A ROUTE TO CONTINUE";
     } else if (activeRoute && activeRoute.side === "deadend") {
       partCounter.textContent = `JUNCTION ${String(routeIndex + 1).padStart(2, "0")} / ${String(routeJunctions.length).padStart(2, "0")}`;
@@ -823,12 +849,12 @@
       partDimension.textContent = "ROUTE NETWORK CLEARED";
       inspectFeedback.textContent = message || "FOLLOW THE MAIN HYPHAE";
     }
-    inspectButton.disabled = !world.started || !part || awaitingSort;
-    decreaseJawButton.disabled = awaitingSort || !part;
-    increaseJawButton.disabled = awaitingSort || !part;
-    caliperRange.disabled = awaitingSort || !part;
+    inspectButton.disabled = !world.started || world.stranded || !part || awaitingSort;
+    decreaseJawButton.disabled = world.stranded || awaitingSort || !part;
+    increaseJawButton.disabled = world.stranded || awaitingSort || !part;
+    caliperRange.disabled = world.stranded || awaitingSort || !part;
     sortButtons.forEach((button) => {
-      button.disabled = !world.started || !part || !awaitingSort;
+      button.disabled = !world.started || world.stranded || !part || !awaitingSort;
     });
     sortPrompt.textContent = message || (awaitingSort
       ? "CHOOSE A SIZE LANE FOR THIS PART"
@@ -926,7 +952,7 @@
   }
 
   function update(dt) {
-    if (!world.started || world.complete || world.routeChoicePending || world.stationPaused) return;
+    if (!world.started || world.complete || world.stranded || world.routeChoicePending || world.stationPaused) return;
     const goRight = keys.has("ArrowRight") || keys.has("d") || keys.has("D") || touch.right;
     const goLeft = keys.has("ArrowLeft") || keys.has("a") || keys.has("A") || touch.left;
     const brake = keys.has("ArrowDown") || keys.has("s") || keys.has("S");
@@ -958,9 +984,27 @@
       vehicle.y = groundY;
     }
 
+    const previousX = vehicle.x;
     let nextX = Math.max(100, vehicle.x + world.speed * dt);
     const nextJunction = routeJunctions[routeIndex];
     if (!activeRoute && nextJunction && nextX >= nextJunction.x) {
+      const distanceToJunction = Math.max(0, (nextJunction.x - vehicle.x) / 10);
+      if (fuelRemaining <= distanceToJunction) {
+        vehicle.x = Math.min(nextJunction.x, vehicle.x + fuelRemaining * 10);
+        vehicle.y = terrain(vehicle.x) - 3;
+        vehicle.vy = 0;
+        vehicle.onGround = true;
+        world.camera = Math.max(0, vehicle.x - width * 0.31);
+        world.distance = Math.max(0, Math.floor((vehicle.x - 100) / 10));
+        world.speed = 0;
+        fuelRemaining = 0;
+        updateFuelDisplay();
+        distanceLabel.innerHTML = `${String(world.distance).padStart(3, "0")} <small>M</small>`;
+        strandVehicle();
+        return;
+      }
+      fuelRemaining -= distanceToJunction;
+      updateFuelDisplay();
       showRouteChoice();
       distanceLabel.innerHTML = `${String(Math.floor((vehicle.x - 100) / 10)).padStart(3, "0")} <small>M</small>`;
       speedLabel.textContent = "00";
@@ -987,6 +1031,9 @@
     const targetAngle = slopeAngle + (!vehicle.onGround ? steering * 0.45 : 0);
     vehicle.angle += (targetAngle - vehicle.angle) * Math.min(1, dt * 6);
     vehicle.x = nextX;
+    fuelRemaining = Math.max(0, fuelRemaining - Math.abs(vehicle.x - previousX) / 10);
+    if (fuelRemaining < 0.000001) fuelRemaining = 0;
+    updateFuelDisplay();
     vehicle.wheelSpin += world.speed * dt * 0.08;
     world.camera = Math.max(0, vehicle.x - width * 0.31);
     world.distance = Math.max(0, Math.floor((vehicle.x - 100) / 10));
@@ -1047,6 +1094,7 @@
     distanceLabel.innerHTML = `${String(world.distance).padStart(3, "0")} <small>M</small>`;
     sporesLabel.innerHTML = `${String(world.spores).padStart(2, "0")} <small>✳</small>`;
     speedLabel.textContent = String(Math.round(Math.abs(world.speed) * 0.16)).padStart(2, "0");
+    if (fuelRemaining === 0 && !world.complete) strandVehicle();
   }
 
   function frame(now) {
@@ -1060,8 +1108,28 @@
   function begin() {
     world.started = true;
     startCard.hidden = true;
+    updateFuelDisplay();
     updatePartDisplay();
     playTone(520, 0.08);
+  }
+
+  function strandVehicle() {
+    if (world.stranded || world.complete) return;
+    world.stranded = true;
+    world.speed = 0;
+    world.stationPaused = false;
+    world.routeChoicePending = false;
+    routeChoice.hidden = true;
+    completeCard.hidden = true;
+    strandedCard.hidden = false;
+    speedLabel.textContent = "00";
+    keys.clear();
+    touch.left = false;
+    touch.right = false;
+    touch.jump = false;
+    jumpWasDown = false;
+    updatePartDisplay("OUT OF FUEL · RETRY THIS LEVEL");
+    playTone(130, 0.24);
   }
 
   function completeLevel() {
@@ -1105,6 +1173,10 @@
     world.camera = 0;
     world.complete = false;
     world.started = true;
+    world.stranded = false;
+    fuelRemaining = fuelCapacity;
+    levelStartScore = score;
+    levelStartSpores = world.spores;
     parts = [];
     partIndex = 0;
     routeIndex = 0;
@@ -1129,7 +1201,9 @@
     buildDecor();
     completeCard.hidden = true;
     routeChoice.hidden = true;
+    strandedCard.hidden = true;
     updateLevelLabel();
+    updateFuelDisplay();
     setCaliperOpening(24);
     updatePartDisplay();
   }
@@ -1151,6 +1225,7 @@
     world.camera = 0;
     world.complete = false;
     world.started = true;
+    world.stranded = false;
     partIndex = 0;
     parts = [];
     routeIndex = 0;
@@ -1163,6 +1238,9 @@
     sortedCorrect = 0;
     sortedIncorrect = 0;
     score = 0;
+    levelStartScore = 0;
+    levelStartSpores = 0;
+    fuelRemaining = fuelCapacity;
     awaitingSort = false;
     vehicle.x = 115;
     vehicle.y = 0;
@@ -1175,10 +1253,60 @@
     collected.clear();
     resetHazardState();
     completeCard.hidden = true;
+    strandedCard.hidden = true;
     routeChoice.hidden = true;
     progressionNote.hidden = true;
     updateLevelLabel();
+    updateFuelDisplay();
     updatePartDisplay();
+  }
+
+  function retryLevel() {
+    if (progressionTimer !== null) {
+      window.clearInterval(progressionTimer);
+      progressionTimer = null;
+    }
+    world.distance = 0;
+    world.spores = levelStartSpores;
+    world.speed = 0;
+    world.camera = 0;
+    world.complete = false;
+    world.stranded = false;
+    world.started = true;
+    world.routeChoicePending = false;
+    world.stationPaused = false;
+    parts = [];
+    partIndex = 0;
+    routeIndex = 0;
+    activeRoute = null;
+    acceptedParts = 0;
+    rejectedParts = 0;
+    exactMatches = 0;
+    sortedCorrect = 0;
+    sortedIncorrect = 0;
+    awaitingSort = false;
+    score = levelStartScore;
+    scoreLabel.textContent = score < 0
+      ? `-${String(Math.abs(score)).padStart(3, "0")}`
+      : String(score).padStart(4, "0");
+    fuelRemaining = fuelCapacity;
+    vehicle.x = 115;
+    vehicle.y = 0;
+    vehicle.vy = 0;
+    vehicle.angle = 0;
+    vehicle.wheelSpin = 0;
+    vehicle.onGround = true;
+    jumpWasDown = false;
+    collected.clear();
+    resetHazardState();
+    completeCard.hidden = true;
+    strandedCard.hidden = true;
+    routeChoice.hidden = true;
+    progressionNote.hidden = true;
+    setCaliperOpening(24);
+    updateFuelDisplay();
+    updatePartDisplay();
+    sporesLabel.innerHTML = `${String(world.spores).padStart(2, "0")} <small>✳</small>`;
   }
 
   function playTone(frequency, duration) {
@@ -1198,6 +1326,7 @@
 
   document.getElementById("start-button").addEventListener("click", begin);
   document.getElementById("restart-button").addEventListener("click", continueCampaign);
+  document.getElementById("retry-level-button").addEventListener("click", retryLevel);
   document.getElementById("sound-button").addEventListener("click", (event) => {
     soundOn = !soundOn;
     event.currentTarget.style.color = soundOn ? "#a6c877" : "";

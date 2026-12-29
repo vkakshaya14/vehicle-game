@@ -16,7 +16,9 @@ impact slows the vehicle and costs 35 points.
 Collect glowing spores, inspect route-specific fungal-machine parts with
 different widths and tolerances, and travel 500 meters to clear each level.
 Progress automatically through three underground groves; tolerances tighten
-as you go, and your score carries forward. Set each part with the interactive
+as you go, and your score carries forward. Each level starts with 700 m of
+fuel range; forward and reverse travel both consume it, while idle time does
+not. At empty, the vehicle is stranded and you can retry that level. Set each part with the interactive
 caliper: drag the movable jaw, use the on-screen `−` / `+` buttons or slider
 for 0.1 mm adjustments, or use the
 `[` and `]` keys. Exact matches earn a larger score bonus than fits that are
