@@ -244,6 +244,94 @@
     });
   }
 
+  function drawTravelPaths() {
+    ctx.save();
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+
+    const traceMainPath = () => {
+      ctx.beginPath();
+      for (let x = 0; x <= width + 6; x += 6) {
+        const y = terrain(x + world.camera) - 1;
+        if (x === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+    };
+    traceMainPath();
+    ctx.strokeStyle = "rgba(109, 212, 139, .32)";
+    ctx.lineWidth = 11;
+    ctx.shadowColor = "#80e39c";
+    ctx.shadowBlur = 17;
+    ctx.stroke();
+    traceMainPath();
+    ctx.strokeStyle = "rgba(169, 224, 146, .78)";
+    ctx.lineWidth = 4;
+    ctx.shadowBlur = 5;
+    ctx.stroke();
+    traceMainPath();
+    ctx.strokeStyle = "rgba(224, 240, 174, .9)";
+    ctx.lineWidth = 1;
+    ctx.shadowBlur = 0;
+    ctx.stroke();
+
+    const firstJunction = Math.floor((world.camera - 400) / 520);
+    const lastJunction = Math.ceil((world.camera + width) / 520);
+    for (let junction = firstJunction; junction <= lastJunction; junction++) {
+      const startWorld = junction * 520 + 180;
+      const endWorld = startWorld + 210;
+      const startX = startWorld - world.camera;
+      const endX = endWorld - world.camera;
+      const startY = terrain(startWorld) - 2;
+      const endY = terrain(endWorld) - 2;
+      const lift = 48 + Math.abs(junction % 3) * 13;
+      const traceBranch = (fromX, fromY, toX, toY, rise) => {
+        ctx.beginPath();
+        ctx.moveTo(fromX, fromY);
+        ctx.bezierCurveTo(fromX + 48, fromY - rise, toX - 48, toY - rise, toX, toY);
+      };
+
+      traceBranch(startX, startY, endX, endY, lift);
+      ctx.strokeStyle = "rgba(102, 207, 139, .3)";
+      ctx.lineWidth = 8;
+      ctx.shadowColor = "#77e8aa";
+      ctx.shadowBlur = 12;
+      ctx.stroke();
+      traceBranch(startX, startY, endX, endY, lift);
+      ctx.strokeStyle = "rgba(172, 227, 153, .78)";
+      ctx.lineWidth = 2.5;
+      ctx.shadowBlur = 4;
+      ctx.stroke();
+      traceBranch(startX, startY, endX, endY, lift);
+      ctx.strokeStyle = "rgba(225, 242, 177, .85)";
+      ctx.lineWidth = 0.8;
+      ctx.shadowBlur = 0;
+      ctx.stroke();
+
+      if (junction % 2 === 0) {
+        const bridgeStart = startWorld + 62;
+        const bridgeEnd = endWorld + 92;
+        const bridgeStartX = bridgeStart - world.camera;
+        const bridgeEndX = bridgeEnd - world.camera;
+        traceBranch(bridgeStartX, terrain(bridgeStart) - 2, bridgeEndX, terrain(bridgeEnd) - 2, 27);
+        ctx.strokeStyle = "rgba(137, 213, 153, .55)";
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+      }
+
+      for (const point of [{ x: startX, y: startY }, { x: endX, y: endY }]) {
+        if (point.x < -10 || point.x > width + 10) continue;
+        ctx.beginPath();
+        ctx.fillStyle = "#d7edaa";
+        ctx.shadowColor = "#a8f3ab";
+        ctx.shadowBlur = 12;
+        ctx.arc(point.x, point.y, 2.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    ctx.restore();
+  }
+
   function sporePosition(index) {
     const x = 420 + index * 310;
     return { x, y: terrain(x) - 48 - Math.sin(index * 3.2) * 12 };
@@ -277,7 +365,7 @@
   function drawVehicle() {
     const screenX = vehicle.x - world.camera;
     const surface = terrain(vehicle.x);
-    const groundedY = surface - 24;
+    const groundedY = surface - 3;
     const carY = vehicle.y || groundedY;
     ctx.save();
     ctx.translate(screenX, carY);
@@ -586,6 +674,7 @@
     ctx.clearRect(0, 0, width, height);
     drawBackground();
     drawGround();
+    drawTravelPaths();
     drawSpores();
     drawCaliper();
     drawVehicle();
@@ -606,7 +695,7 @@
     if (brake) world.speed *= Math.pow(0.76, dt * 60);
     world.speed = Math.max(-55, Math.min(190, world.speed));
 
-    const groundY = terrain(vehicle.x) - 24;
+    const groundY = terrain(vehicle.x) - 3;
     if (vehicle.onGround && jumpPressed && world.speed > 4) {
       vehicle.vy = -210;
       vehicle.onGround = false;
@@ -634,7 +723,7 @@
     for (let i = 0; i < 1000; i++) {
       if (collected.has(i)) continue;
       const spore = sporePosition(i);
-      if (Math.abs(spore.x - vehicle.x) < 25 && Math.abs(spore.y - (vehicle.y - 9)) < 38) {
+      if (Math.abs(spore.x - vehicle.x) < 25 && Math.abs(spore.y - (vehicle.y - 18)) < 46) {
         collected.add(i);
         world.spores++;
         playTone(660, 0.1);
@@ -843,6 +932,6 @@
   window.addEventListener("resize", resize);
   updateLevelLabel();
   resize();
-  vehicle.y = terrain(vehicle.x) - 24;
+  vehicle.y = terrain(vehicle.x) - 3;
   requestAnimationFrame(frame);
 })();

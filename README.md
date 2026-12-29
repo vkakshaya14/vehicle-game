@@ -7,6 +7,8 @@ vanilla JavaScript. No install or build step is needed.
 
 Open `index.html` in a modern browser. Use the arrow keys or A/D to drive, Space
 or Up to hop, and Down to brake. On touch screens, use the on-screen controls.
+The vehicle follows a glowing main hyphae trail, with connected branches
+weaving between fungal nodes.
 Collect glowing spores, inspect six incoming fungal-machine parts with
 different widths and tolerances, and travel 500 meters to clear each level.
 Progress automatically through three underground groves; tolerances tighten
