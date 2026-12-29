@@ -39,6 +39,9 @@
   const lowerStationName = document.getElementById("lower-station-name");
   const lowerStationSpec = document.getElementById("lower-station-spec");
   const collisionToast = document.getElementById("collision-toast");
+  const workflowStrip = document.getElementById("workflow-strip");
+  const workflowCaption = workflowStrip.querySelector(".workflow-caption");
+  const workflowSteps = Array.from(workflowStrip.querySelectorAll("[data-workflow-step]"));
   const keys = new Set();
   const touch = { left: false, right: false, jump: false };
   const world = { level: 1, distance: 0, spores: 0, speed: 0, camera: 0, started: false, complete: false, stranded: false, routeChoicePending: false, stationPaused: false };
@@ -839,6 +842,44 @@
       : `${String(routeIndex + (world.routeChoicePending || activeRoute ? 1 : 0)).padStart(2, "0")}/${routeJunctions.length}`;
   }
 
+  function updateWorkflow() {
+    let completedSteps = 0;
+    let activeStep = -1;
+    let state = "ready";
+
+    if (world.complete) {
+      completedSteps = workflowSteps.length;
+      state = "complete";
+    } else if (world.stranded) {
+      state = "stranded";
+    } else if (world.started) {
+      state = "active";
+      if (awaitingSort) {
+        completedSteps = 2;
+        activeStep = 2;
+      } else if (world.stationPaused && currentPart()) {
+        completedSteps = 1;
+        activeStep = 1;
+      } else if (activeRoute &&
+          (activeRoute.deadEndReached || activeRoute.stationComplete)) {
+        completedSteps = 3;
+        activeStep = 3;
+      } else {
+        activeStep = 0;
+      }
+    }
+
+    workflowStrip.dataset.state = state;
+    workflowCaption.textContent = state === "stranded" ? "STRANDED"
+      : state === "complete" ? "CYCLE COMPLETE" : "FIELD CYCLE";
+    workflowSteps.forEach((step, index) => {
+      step.classList.toggle("is-done", index < completedSteps);
+      step.classList.toggle("is-active", index === activeStep);
+      if (index === activeStep) step.setAttribute("aria-current", "step");
+      else step.removeAttribute("aria-current");
+    });
+  }
+
   function updatePartDisplay(message) {
     const part = currentPart();
     if (part) {
@@ -890,6 +931,7 @@
             : routeIndex < routeJunctions.length ? "DRIVE TO THE NEXT JUNCTION"
               : `ROUTE COMPLETE · ${sortedCorrect}/${routeJunctions.length} SORTED RIGHT`);
     updateStudyStatus();
+    updateWorkflow();
   }
 
   function setCaliperOpening(mm, chargeFuel) {
@@ -1175,6 +1217,7 @@
   function completeLevel() {
     world.complete = true;
     updateStudyStatus();
+    updateWorkflow();
     completeCard.hidden = false;
     if (world.level < 3) {
       completeKicker.textContent = `LEVEL ${world.level} COMPLETE`;

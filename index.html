@@ -35,6 +35,16 @@
         </div>
       </div>
 
+      <div class="workflow-strip" id="workflow-strip" data-state="ready" aria-label="Expedition workflow">
+        <span class="workflow-caption">FIELD CYCLE</span>
+        <ol class="workflow-steps" aria-live="polite">
+          <li class="workflow-step" data-workflow-step="drive"><span>01</span><strong>DRIVE PATH</strong></li>
+          <li class="workflow-step" data-workflow-step="measure"><span>02</span><strong>MEASURE PART</strong></li>
+          <li class="workflow-step" data-workflow-step="sort"><span>03</span><strong>SORT PART</strong></li>
+          <li class="workflow-step" data-workflow-step="rejoin"><span>04</span><strong>REJOIN HYPHAE</strong></li>
+        </ol>
+      </div>
+
       <div class="canvas-wrap">
         <canvas id="game" aria-label="Side-scrolling vehicle game. Use Left and Right or A and D to drive, Space to hop over roots, and E at junctions to enter a dormant-spore dead end. Reverse with Left to return." role="img"></canvas>
         <div class="start-card" id="start-card">

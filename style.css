@@ -50,6 +50,23 @@ button { font: inherit; }
   border-radius: 4px; background: #17211e; box-shadow: 0 22px 80px #0003;
 }
 .hud { min-height: 110px; display: flex; align-items: center; justify-content: space-between; padding: 22px 30px; }
+.workflow-strip {
+  min-height: 42px; padding: 6px 30px; display: flex; align-items: center; gap: 22px;
+  border-top: 1px solid var(--line); border-bottom: 1px solid var(--line);
+  background: linear-gradient(90deg, rgba(166, 200, 119, .045), transparent 72%);
+}
+.workflow-caption { color: #899a82; font: 7px "DM Mono", monospace; letter-spacing: .13em; white-space: nowrap; }
+.workflow-steps { flex: 1; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin: 0; padding: 0; list-style: none; }
+.workflow-step {
+  min-width: 0; display: flex; align-items: center; gap: 8px; padding: 5px 9px;
+  border-left: 1px solid #a6c8772e; color: #748078; font: 7px "DM Mono", monospace; letter-spacing: .08em;
+}
+.workflow-step > span { color: #708471; }
+.workflow-step strong { overflow: hidden; font-weight: 400; text-overflow: ellipsis; white-space: nowrap; }
+.workflow-step.is-active { border-left-color: var(--moss); color: #e5ecd9; background: rgba(166, 200, 119, .08); }
+.workflow-step.is-active > span, .workflow-step.is-done > span, .workflow-step.is-done strong { color: var(--moss); }
+.workflow-strip[data-state="stranded"] .workflow-caption { color: #e2b26c; }
+.workflow-strip[data-state="complete"] .workflow-caption { color: var(--moss); }
 .eyebrow { color: var(--moss); font-size: 9px; }
 h1 { font-size: 25px; letter-spacing: -.05em; margin: 7px 0 0; font-weight: 500; }
 h1 em, .start-card h2 em, .complete-card h2 em { color: var(--moss); font-family: "Playfair Display", Georgia, serif; font-weight: 500; }
@@ -190,6 +207,9 @@ kbd { font: inherit; border: 1px solid #72817666; padding: 3px 5px; border-radiu
   .topbar-right { gap: 12px; }
   .game-panel { margin-top: 18px; }
   .hud { align-items: flex-start; padding: 19px 17px 15px; flex-direction: column; gap: 17px; }
+  .workflow-strip { padding: 8px 12px; align-items: flex-start; flex-direction: column; gap: 5px; }
+  .workflow-steps { width: 100%; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 3px; }
+  .workflow-step { padding: 5px 6px; font-size: 6px; }
   h1 { font-size: 22px; }
   .stats { width: 100%; justify-content: space-between; gap: 8px; }
   .stat { min-width: 0; }

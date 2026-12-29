@@ -13,6 +13,8 @@ an upper/lower measurement route on screen. Press `E` or choose the purple
 spore-cove route to explore a dead end; collect its dormant spores, then hold
 Left to reverse back to the fork. Hop with Space to clear root hazards: a root
 impact slows the vehicle and costs 35 points.
+The on-screen field-cycle tracker ties the loop together: drive a route, measure
+at its station, sort the part, then rejoin the hyphae.
 Collect glowing spores, inspect route-specific fungal-machine parts with
 different widths and tolerances, and travel 500 meters to clear each level.
 Progress automatically through three underground groves; tolerances tighten
