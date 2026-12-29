@@ -20,9 +20,10 @@ different widths and tolerances, and travel 500 meters to clear each level.
 Progress automatically through five underground groves; tolerances tighten
 as you go, and your score carries forward. Fuel range increases through the
 first four levels: 700 m, 800 m, 900 m, and 1000 m. Level 5 is the final
-precision challenge: five required stations, a strict 600 m move limit, and
-±0.1 mm tolerances. Dead-end detours are disabled in the finale. An incorrect
-measurement or sort costs 10 m and must be corrected before continuing.
+precision challenge: five required stations spanning small, medium, and large
+parts, a strict 600 m move limit, and ±0.1 mm tolerances. Dead-end detours are
+disabled in the finale. An incorrect measurement or sort costs 10 m and must
+be corrected before continuing.
 Enter an operator name before starting; the victory screen records that name,
 the final score, and the number of completed levels.
 

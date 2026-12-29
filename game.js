@@ -82,12 +82,12 @@
     },
     {
       x: 3550, stationX: 3690, deadEndX: 3810, mergeX: 3890,
-      upper: { name: "GLOW CORE", width: 55.1, tolerance: 0.4, precisionWidth: 44.9 },
-      lower: { name: "MYCELIUM HUB", width: 36.7, tolerance: 0.2, precisionWidth: 45.0 }
+      upper: { name: "GLOW CORE", width: 55.1, tolerance: 0.4, precisionWidth: 45.1 },
+      lower: { name: "MYCELIUM HUB", width: 36.7, tolerance: 0.2, precisionWidth: 44.9 }
     },
     {
       x: 4050, stationX: 4190, deadEndX: 4310, mergeX: 4390,
-      upper: { name: "LUMEN RING", width: 39.5, tolerance: 0.3, precisionWidth: 45.1 },
+      upper: { name: "LUMEN RING", width: 39.5, tolerance: 0.3, precisionWidth: 45.3 },
       lower: { name: "GLOW BEARING", width: 31.8, tolerance: 0.3, precisionWidth: 45.2 }
     },
     {
@@ -942,7 +942,7 @@
       partCounter.textContent = `JUNCTION ${String(routeIndex + 1).padStart(2, "0")} / ${String(currentJunctionCount()).padStart(2, "0")}`;
       partName.textContent = "CHOOSE A BRANCH";
       partDimension.textContent = world.level === precisionLevel
-        ? "±0.1 MM · NO SPORE DETOURS" : "2 STATIONS · 1 SPORE COVE";
+        ? "SMALL · MEDIUM · LARGE · ±0.1 MM" : "2 STATIONS · 1 SPORE COVE";
       inspectFeedback.textContent = message || "SELECT A ROUTE TO CONTINUE";
     } else if (activeRoute && activeRoute.side === "deadend") {
       partCounter.textContent = `JUNCTION ${String(routeIndex + 1).padStart(2, "0")} / ${String(currentJunctionCount()).padStart(2, "0")}`;
@@ -1034,7 +1034,7 @@
     awaitingSort = true;
     const fuelRefund = exact ? refundFuel(10) : 0;
     updatePartDisplay(exact
-      ? `EXACT MATCH · +100 · +${fuelRefund} M FUEL · SORT THIS PART`
+      ? `EXACT MATCH · +100 · +${fuelRefund} M ${world.level === precisionLevel ? "MOVES" : "FUEL"} · SORT THIS PART`
       : "WITHIN TOLERANCE · +50 · SORT THIS PART");
     playTone(exact ? 880 : 740, 0.12);
   }
