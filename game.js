@@ -48,6 +48,12 @@
     { name: "SPORE CATHEDRAL", sky: ["#20192c", "#40314b", "#725b70"], far: "#40334e", near: "#514365" },
     { name: "ROOTFALL HOLLOW", sky: ["#241d16", "#493b2b", "#806844"], far: "#493b2a", near: "#5e4b31" }
   ];
+  const fuelBudgetByLevel = [700, 800, 900];
+  if (fuelBudgetByLevel.length !== levelThemes.length ||
+      fuelBudgetByLevel.some((budget, index) => !Number.isSafeInteger(budget) || budget <= 0 ||
+        (index > 0 && budget <= fuelBudgetByLevel[index - 1]))) {
+    throw new Error("Each level must have a positive, increasing fuel budget.");
+  }
   const routeJunctions = [
     {
       x: 850, stationX: 990, deadEndX: 1110, mergeX: 1190,
@@ -86,7 +92,7 @@
   let awaitingSort = false;
   let progressionTimer = null;
   let collisionTimer = null;
-  const fuelCapacity = 700;
+  let fuelCapacity = fuelBudgetByLevel[world.level - 1];
   let fuelRemaining = fuelCapacity;
   let levelStartScore = 0;
   let levelStartSpores = 0;
@@ -1208,6 +1214,7 @@
     world.complete = false;
     world.started = true;
     world.stranded = false;
+    fuelCapacity = fuelBudgetByLevel[world.level - 1];
     fuelRemaining = fuelCapacity;
     levelStartScore = score;
     levelStartSpores = world.spores;
@@ -1274,6 +1281,7 @@
     score = 0;
     levelStartScore = 0;
     levelStartSpores = 0;
+    fuelCapacity = fuelBudgetByLevel[world.level - 1];
     fuelRemaining = fuelCapacity;
     awaitingSort = false;
     vehicle.x = 115;
@@ -1325,6 +1333,7 @@
       : String(score).padStart(4, "0");
     distanceLabel.innerHTML = "000 <small>M</small>";
     speedLabel.textContent = "00";
+    fuelCapacity = fuelBudgetByLevel[world.level - 1];
     fuelRemaining = fuelCapacity;
     vehicle.x = 115;
     vehicle.y = 0;

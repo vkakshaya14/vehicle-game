@@ -16,9 +16,10 @@ impact slows the vehicle and costs 35 points.
 Collect glowing spores, inspect route-specific fungal-machine parts with
 different widths and tolerances, and travel 500 meters to clear each level.
 Progress automatically through three underground groves; tolerances tighten
-as you go, and your score carries forward. Each level starts with 700 m of
-fuel range; forward and reverse travel both consume it, while idle time does
-not. Each 0.1 mm jaw adjustment costs 1 m of range, and each rejected
+as you go, and your score carries forward. Fuel range increases automatically
+by level: 700 m, 800 m, then 900 m. Forward and reverse travel both consume
+fuel, while idle time does not. Each 0.1 mm jaw adjustment costs 1 m of range,
+and each rejected
 out-of-tolerance measurement costs 10 m. An exact width match refunds up to
 10 m; a fit that is only within tolerance does not. At empty, the vehicle is
 stranded and you can retry that level. Set each part with the interactive
